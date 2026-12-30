@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using ScreenTrim.App.Widgets;
 using ScreenTrim.Core;
 
 namespace ScreenTrim.App;
@@ -86,7 +87,7 @@ internal sealed class MonitorMap : Canvas
 
     private static void AddStrips(Grid picture, MonitorSettings saved, double width, double height)
     {
-        var fill = saved.Color == "White" ? Colors.White : Colors.Black;
+        var fill = StripView.Colors.GetValueOrDefault(saved.Color, StripView.Colors["Black"]).Back;
         fill.A = saved.Enabled ? (byte)235 : (byte)90;
         foreach (var edge in Enum.GetValues<ScreenEdge>())
         {

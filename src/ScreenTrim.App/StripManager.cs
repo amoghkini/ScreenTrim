@@ -1,3 +1,4 @@
+using ScreenTrim.App.Widgets;
 using ScreenTrim.Core;
 
 namespace ScreenTrim.App;
@@ -29,7 +30,7 @@ internal sealed class StripManager : IDisposable
                         StripLayout.Reserve(monitor.Bounds, monitor.Bounds, edge, thickness)));
 
                 var inStrip = bar is not null && TaskbarLayout.EdgeOf(monitor.Bounds, bar.Bounds) == edge;
-                _strips.Add(new ReservedStrip(monitor.Bounds, edge, thickness, StripContent.Create(wanted.Content), wanted.Color == "White",
+                _strips.Add(new ReservedStrip(monitor.Bounds, edge, thickness, new StripView(monitor.Id, wanted, edge is ScreenEdge.Left or ScreenEdge.Right),
                     inStrip ? TaskbarLayout.Depth(bar!.Bounds) : 0));
                 if (inStrip) _taskbars.Move(bar!, monitor.Bounds, edge, thickness);
             }

@@ -1,19 +1,58 @@
 <Window x:Class="ScreenTrim.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ScreenTrim" Width="760" Height="600" MinWidth="620" MinHeight="560"
+        Title="ScreenTrim" Width="900" Height="720" MinWidth="760" MinHeight="600"
         WindowStartupLocation="CenterScreen" Background="#F5F5F7" FontSize="13">
+    <WindowChrome.WindowChrome>
+        <!-- Own title bar, so that Help and updates can sit beside the minimise button. -->
+        <WindowChrome CaptionHeight="36" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
     <Window.Resources>
         <Style TargetType="Button">
             <Setter Property="Padding" Value="14,6" />
         </Style>
+        <Style x:Key="TitleButton" TargetType="Button">
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="MinWidth" Value="46" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Back" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Back" Property="Background" Value="#DCDCE2" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
+
+    <DockPanel x:Name="Root">
+        <DockPanel DockPanel.Dock="Top" Height="36" Background="#EAEAEF">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Style="{StaticResource TitleButton}" Content="Help" Click="OnHelp" />
+                <Button x:Name="UpdateButton" Style="{StaticResource TitleButton}" Click="OnUpdate" />
+                <Button Style="{StaticResource TitleButton}" Content="—" ToolTip="Minimise" Click="OnMinimize" />
+                <Button x:Name="MaximizeButton" Style="{StaticResource TitleButton}" Content="☐" ToolTip="Maximise" Click="OnMaximize" />
+                <Button Style="{StaticResource TitleButton}" Content="✕" ToolTip="Close to tray" Click="OnClose" />
+            </StackPanel>
+            <TextBlock x:Name="TitleText" VerticalAlignment="Center" Margin="12,0" />
+        </DockPanel>
 
     <DockPanel Margin="20">
         <Border DockPanel.Dock="Bottom" BorderBrush="#DDD" BorderThickness="0,1,0,0"
                 Margin="0,14,0,0" Padding="0,12,0,0">
             <DockPanel>
-                <Button x:Name="UpdateButton" DockPanel.Dock="Right" Click="OnUpdate" />
                 <StackPanel>
                     <CheckBox x:Name="StartWithWindows" Content="Start with Windows" Click="OnStartWithWindows" />
                     <TextBlock x:Name="UpdateStatus" Margin="0,4,12,0" Foreground="Gray" TextWrapping="Wrap" />
@@ -45,14 +84,45 @@
                                       Margin="0,0,0,14" />
                             <TextBlock Text="Reserve on each edge (%)" Margin="0,0,0,8" />
                             <StackPanel x:Name="Edges" />
-                            <WrapPanel Margin="0,8,0,12">
-                                <TextBlock Text="Colour" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <ComboBox x:Name="ColorChoice" Width="100" Margin="0,0,24,0" />
-                                <TextBlock Text="Shows" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <ComboBox x:Name="ContentChoice" Width="120" />
-                            </WrapPanel>
                             <CheckBox x:Name="MoveTaskbar" Content="Move the taskbar out of the strip" Margin="0,0,0,8" />
                             <CheckBox x:Name="BlockMouse" Content="Keep the mouse out of the strip" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="White" CornerRadius="10" Padding="16" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="What the strip shows" FontWeight="SemiBold" Margin="0,0,0,10" />
+                            <WrapPanel Margin="0,0,0,12">
+                                <TextBlock Text="Colour" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <ComboBox x:Name="ColorChoice" Width="110" Margin="0,0,24,0" SelectionChanged="OnLookChanged" />
+                                <TextBlock Text="Text size" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <ComboBox x:Name="SizeChoice" Width="110" SelectionChanged="OnLookChanged" />
+                            </WrapPanel>
+                            <UniformGrid x:Name="Areas" Columns="3" />
+                            <TextBlock x:Name="ClickHint" Margin="0,8,0,0" Foreground="#B45309" TextWrapping="Wrap" />
+
+                            <Grid Margin="0,12,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition />
+                                    <RowDefinition />
+                                    <RowDefinition />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="City for weather" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <TextBox x:Name="City" Grid.Column="1" Margin="0,2" Padding="4" LostFocus="OnLookChanged" />
+                                <TextBlock Grid.Row="1" Text="World clock zones" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <TextBox x:Name="TimeZones" Grid.Row="1" Grid.Column="1" Margin="0,2" Padding="4" LostFocus="OnLookChanged"
+                                         ToolTip="Separated by commas, for example Europe/London, America/New_York" />
+                                <TextBlock Grid.Row="2" Text="Countdown to" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <TextBox x:Name="CountdownTo" Grid.Row="2" Grid.Column="1" Margin="0,2" Padding="4" LostFocus="OnLookChanged"
+                                         ToolTip="yyyy-MM-dd or yyyy-MM-dd HH:mm" />
+                            </Grid>
+
+                            <TextBlock Text="Preview" Margin="0,12,0,6" />
+                            <Border x:Name="Preview" Height="110" BorderBrush="#CCC" BorderThickness="1" />
                         </StackPanel>
                     </Border>
 
@@ -62,6 +132,32 @@
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>
+
+            <ScrollViewer x:Name="HelpPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Button Content="← All displays" HorizontalAlignment="Left" Click="OnBack" />
+                    <TextBlock Text="Help" FontSize="22" FontWeight="SemiBold" Margin="0,12" />
+                    <Border Background="White" CornerRadius="10" Padding="16">
+                        <TextBlock TextWrapping="Wrap" LineHeight="22">
+                            <Bold>Set up a damaged screen</Bold><LineBreak />
+                            Click the display, move the slider for the damaged edge, then click Apply.<LineBreak />
+                            <LineBreak />
+                            <Bold>Widgets</Bold><LineBreak />
+                            Add them to the left, centre or right area. On side strips these are top, middle and bottom.
+                            Play, volume and timer buttons only work when "Keep the mouse out of the strip" is off.<LineBreak />
+                            <LineBreak />
+                            <Bold>More</Bold><LineBreak />
+                            Right-click a display to copy settings or turn its strip on or off. Closing the window keeps
+                            ScreenTrim in the system tray; choose Exit there to quit. If the mouse misbehaves, choose
+                            Pause strips from the tray icon.<LineBreak />
+                            <LineBreak />
+                            Weather data by Open-Meteo.com.<LineBreak />
+                            <Hyperlink NavigateUri="https://github.com/amoghkini/ScreenTrim" RequestNavigate="OnLink">Project page on GitHub</Hyperlink>
+                        </TextBlock>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
         </Grid>
+    </DockPanel>
     </DockPanel>
 </Window>

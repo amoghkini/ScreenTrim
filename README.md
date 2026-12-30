@@ -24,7 +24,9 @@ second or third screen.
 - **Windows stay out.** Maximized and snapped windows stop at the strip.
 - **Taskbar moves with it.** A taskbar on that edge is placed just before the strip.
 - **Mouse stays out.** The pointer stops at the strip, and can still cross to neighbouring screens.
-- **Strip content.** Black or white, blank or with a clock.
+- **Widgets.** Put them on the left, centre or right of each strip, with a choice of colour and text size:
+  clock, date, world clocks, countdown, stopwatch, Pomodoro, battery, CPU, GPU, memory, disk space,
+  network speed, now playing, volume and weather ([Open-Meteo](https://open-meteo.com), no API key).
 - **Display map.** Monitors are drawn as Windows arranges them, with their wallpapers.
 - **On and off, copy.** Turn a monitor's strip off without losing its values, or copy another monitor's settings.
 - **Tray app.** Open settings, pause the strips or exit from the system tray.
@@ -73,7 +75,7 @@ The published copy needs the .NET 8 Desktop Runtime on the machine that runs it.
 
 1. Click the damaged display on the map.
 2. Move the slider for the damaged edge, for example **Bottom** to 20.
-3. Choose the colour and content, and whether to move the taskbar and keep the mouse out.
+3. Add widgets, choose a colour, and decide whether to move the taskbar and keep the mouse out.
 4. Click **Apply**.
 
 Right-click a display to copy settings from another one, or to turn its strip on or off.
@@ -138,6 +140,6 @@ The tests cover the core only. The Windows behaviour has to be checked by hand o
 
 ## Ideas for later
 
-- More strip content, such as live scores
+- More widgets, such as calendar, news and live scores
 - Display settings in the app: resolution, orientation, arrangement and brightness
 - Full-screen support through a virtual monitor mirrored onto the good area

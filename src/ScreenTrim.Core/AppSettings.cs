@@ -6,11 +6,9 @@ public sealed class AppSettings
 {
     /// <summary>Keyed by a stable monitor ID.</summary>
     public Dictionary<string, MonitorSettings> Monitors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-}
 
-/// <param name="Enabled">Off keeps the values but reserves nothing.</param>
-public sealed record MonitorSettings(MonitorMargins Margins, string Content = "Blank", bool MoveTaskbar = true,
-    bool BlockMouse = true, bool Enabled = true, string Color = "Black");
+    public WindowPlacement? Window { get; set; }
+}
 
 public sealed class SettingsStore(string path)
 {
@@ -28,7 +26,7 @@ public sealed class SettingsStore(string path)
         try
         {
             var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(Path), Options);
-            var result = new AppSettings();
+            var result = new AppSettings { Window = loaded?.Window };
             foreach (var (id, monitor) in loaded?.Monitors ?? [])
             {
                 if (monitor?.Margins is null) continue;

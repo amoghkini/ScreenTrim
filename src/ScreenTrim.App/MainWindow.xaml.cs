@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using ScreenTrim.App.Widgets;
 using ScreenTrim.Core;
 
 namespace ScreenTrim.App;
@@ -14,12 +15,18 @@ public partial class MainWindow : Window
     private readonly MonitorMap _map = new();
     private IReadOnlyList<MonitorDevice> _monitors = [];
     private MonitorDevice? _selected; // null while the map is shown
+    private StripWidgets _widgets = new(); // being edited, saved on Apply
+    private StripView? _preview;
+    private bool _loading;
 
     internal MainWindow(AppSettings settings, Action save, Updater updater, Action restartToUpdate)
     {
         InitializeComponent();
         (_settings, _save, _updater, _restartToUpdate) = (settings, save, updater, restartToUpdate);
-        Title = $"ScreenTrim ({updater.Version})";
+        Title = TitleText.Text = $"ScreenTrim ({updater.Version})";
+        StateChanged += (_, _) => FitMaximized();
+        Loaded += (_, _) => FitMaximized();
+        Closed += (_, _) => _preview?.Dispose();
         // Only an installed copy has a stable path to start and can update itself.
         StartWithWindows.IsEnabled = updater.IsSupported;
         StartWithWindows.IsChecked = AutoStart.IsEnabled;
@@ -29,8 +36,9 @@ public partial class MainWindow : Window
 
         foreach (var edge in new[] { ScreenEdge.Top, ScreenEdge.Bottom, ScreenEdge.Left, ScreenEdge.Right })
             Edges.Children.Add(EdgeRow(edge));
-        ContentChoice.ItemsSource = StripContent.All.Keys;
-        ColorChoice.ItemsSource = new[] { "Black", "White" };
+        ColorChoice.ItemsSource = StripView.Colors.Keys;
+        SizeChoice.ItemsSource = StripView.TextSizes.Keys;
+        BlockMouse.Click += (_, _) => ShowClickHint();
 
         MapHost.Children.Add(_map);
         _map.Chosen += Open;
@@ -69,12 +77,16 @@ public partial class MainWindow : Window
         if (_selected is null) return;
         var current = _monitors.FirstOrDefault(m => m.Id == _selected.Id);
         if (current is null) ShowMap(); // unplugged
-        else Open(current);
+        else if (DetailPage.Visibility == Visibility.Visible) Open(current);
     }
 
     private void ShowMap()
     {
+        MapPage.Visibility = Visibility.Visible;
         _selected = null;
+        _preview?.Dispose();
+        Preview.Child = _preview = null;
+        HelpPage.Visibility = Visibility.Collapsed;
         DetailPage.Visibility = Visibility.Collapsed;
         MapPage.Visibility = Visibility.Visible;
     }
@@ -88,15 +100,109 @@ public partial class MainWindow : Window
         var saved = SettingsFor(monitor);
         foreach (var (edge, slider) in _sliders) slider.Value = saved.Margins[edge];
         Enabled.IsChecked = saved.Enabled;
-        ColorChoice.SelectedItem = saved.Color == "White" ? "White" : "Black";
-        ContentChoice.SelectedItem = StripContent.All.ContainsKey(saved.Content) ? saved.Content : "Blank";
+        _loading = true;
+        ColorChoice.SelectedItem = StripView.Colors.ContainsKey(saved.Color) ? saved.Color : "Black";
+        SizeChoice.SelectedItem = StripView.TextSizes.ContainsKey(saved.TextSize) ? saved.TextSize : "Medium";
+        City.Text = saved.City;
+        TimeZones.Text = saved.TimeZones;
+        CountdownTo.Text = saved.CountdownTo;
+        _widgets = saved.EffectiveWidgets();
         MoveTaskbar.IsChecked = saved.MoveTaskbar;
         BlockMouse.IsChecked = saved.BlockMouse;
         Heading.Text = monitor.Name;
         Details.Text = $"{monitor.Bounds.Width} × {monitor.Bounds.Height}{(monitor.IsPrimary ? ", primary" : "")}, " +
                        $"usable area {monitor.WorkArea.Width} × {monitor.WorkArea.Height}";
         MapPage.Visibility = Visibility.Collapsed;
+        HelpPage.Visibility = Visibility.Collapsed;
         DetailPage.Visibility = Visibility.Visible;
+        _loading = false;
+        ShowAreas();
+    }
+
+    /// <summary>The settings as the page shows them now.</summary>
+    private MonitorSettings Edited()
+    {
+        var margins = new MonitorMargins(
+            _sliders[ScreenEdge.Left].Value, _sliders[ScreenEdge.Top].Value,
+            _sliders[ScreenEdge.Right].Value, _sliders[ScreenEdge.Bottom].Value).Normalized();
+        return new MonitorSettings(margins, "Blank", MoveTaskbar.IsChecked == true, BlockMouse.IsChecked == true,
+            Enabled.IsChecked == true, (string)ColorChoice.SelectedItem, _widgets.Copy(),
+            (string)SizeChoice.SelectedItem, City.Text.Trim(), TimeZones.Text.Trim(), CountdownTo.Text.Trim());
+    }
+
+    /// <summary>Rebuilds the three widget lists and the preview.</summary>
+    private void ShowAreas()
+    {
+        Areas.Children.Clear();
+        Areas.Children.Add(Area("Left / top", _widgets.Left));
+        Areas.Children.Add(Area("Centre", _widgets.Center));
+        Areas.Children.Add(Area("Right / bottom", _widgets.Right));
+        ShowClickHint();
+        ShowPreview();
+    }
+
+    private StackPanel Area(string title, List<string> names)
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
+        panel.Children.Add(new TextBlock { Text = title, Margin = new Thickness(0, 0, 0, 4) });
+
+        var list = new ListBox { Height = 110, ItemsSource = names.ToList() };
+        panel.Children.Add(list);
+
+        var add = new Button { Content = "+ Add", Padding = new Thickness(8, 2, 8, 2), ContextMenu = new ContextMenu() };
+        foreach (var group in WidgetCatalog.All.GroupBy(w => w.Group))
+        {
+            var menu = new MenuItem { Header = group.Key };
+            foreach (var widget in group)
+            {
+                var item = new MenuItem { Header = widget.Name };
+                item.Click += (_, _) => { names.Add(widget.Name); ShowAreas(); };
+                menu.Items.Add(item);
+            }
+            add.ContextMenu.Items.Add(menu);
+        }
+        add.Click += (_, _) => { add.ContextMenu.PlacementTarget = add; add.ContextMenu.IsOpen = true; };
+
+        Button Small(string label, string tip, Action<int> action)
+        {
+            var button = new Button { Content = label, ToolTip = tip, Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(4, 0, 0, 0) };
+            button.Click += (_, _) =>
+            {
+                if (list.SelectedIndex < 0) return;
+                action(list.SelectedIndex);
+                ShowAreas();
+            };
+            return button;
+        }
+        void Swap(int a, int b)
+        {
+            if (b >= 0 && b < names.Count) (names[a], names[b]) = (names[b], names[a]);
+        }
+
+        var buttons = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+        buttons.Children.Add(add);
+        buttons.Children.Add(Small("↑", "Move earlier", i => Swap(i, i - 1)));
+        buttons.Children.Add(Small("↓", "Move later", i => Swap(i, i + 1)));
+        buttons.Children.Add(Small("✕", "Remove", names.RemoveAt));
+        panel.Children.Add(buttons);
+        return panel;
+    }
+
+    private void ShowClickHint() => ClickHint.Text =
+        BlockMouse.IsChecked == true && _widgets.All.Any(n => WidgetCatalog.Find(n)?.NeedsClicks == true)
+            ? "Some of these widgets have buttons. Untick \"Keep the mouse out of the strip\" to click them."
+            : "";
+
+    private void ShowPreview()
+    {
+        if (_selected is null) return;
+        _preview?.Dispose();
+        Preview.Child = _preview = new StripView(_selected.Id, Edited(), vertical: false);
+    }
+
+    private void OnLookChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_loading && _selected is not null) ShowPreview();
     }
 
     private void FillMenu(MonitorDevice monitor, ContextMenu menu)
@@ -133,18 +239,13 @@ public partial class MainWindow : Window
     private void OnApply(object sender, RoutedEventArgs e)
     {
         if (_selected is not { } monitor) return;
-        var margins = new MonitorMargins(
-            _sliders[ScreenEdge.Left].Value, _sliders[ScreenEdge.Top].Value,
-            _sliders[ScreenEdge.Right].Value, _sliders[ScreenEdge.Bottom].Value).Normalized();
-
-        if (margins.IsEmpty)
+        var edited = Edited();
+        if (edited.Margins.IsEmpty)
         {
             _settings.Monitors.Remove(monitor.Id);
             _save();
         }
-        else Store(monitor, new MonitorSettings(margins, (string)ContentChoice.SelectedItem,
-            MoveTaskbar.IsChecked == true, BlockMouse.IsChecked == true, Enabled.IsChecked == true,
-            (string)ColorChoice.SelectedItem));
+        else Store(monitor, edited);
     }
 
     private void ShowUpdateState()
@@ -154,6 +255,30 @@ public partial class MainWindow : Window
         UpdateStatus.Text = _updater.IsSupported
             ? _updater.Status
             : "Install ScreenTrim with Setup.exe to get updates and start with Windows.";
+    }
+
+    private void OnHelp(object sender, RoutedEventArgs e)
+    {
+        MapPage.Visibility = DetailPage.Visibility = Visibility.Collapsed;
+        HelpPage.Visibility = Visibility.Visible;
+    }
+
+    private void OnLink(object sender, System.Windows.Navigation.RequestNavigateEventArgs e) =>
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+
+    private void OnMinimize(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void OnMaximize(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private void OnClose(object sender, RoutedEventArgs e) => Close();
+
+    // A maximised window with its own title bar hangs over the screen edges by the frame width.
+    private void FitMaximized()
+    {
+        var maximized = WindowState == WindowState.Maximized;
+        Root.Margin = new Thickness(maximized ? 7 : 0);
+        MaximizeButton.ToolTip = maximized ? "Restore" : "Maximise";
     }
 
     private async void OnUpdate(object sender, RoutedEventArgs e)

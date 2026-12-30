@@ -21,7 +21,7 @@ internal sealed class ReservedStrip : IDisposable
     private PixelRect? _reserved;
     private bool _disposed;
 
-    public ReservedStrip(PixelRect monitor, ScreenEdge edge, int thickness, FrameworkElement? content, bool white,
+    public ReservedStrip(PixelRect monitor, ScreenEdge edge, int thickness, FrameworkElement content,
         int taskbarRoom = 0)
     {
         (_monitor, _edge, _thickness, _taskbarRoom) = (monitor, edge, thickness, taskbarRoom);
@@ -32,7 +32,7 @@ internal sealed class ReservedStrip : IDisposable
             ResizeMode = ResizeMode.NoResize,
             ShowInTaskbar = false,
             ShowActivated = false,
-            Background = white ? Brushes.White : Brushes.Black,
+            Background = Brushes.Black,
             Content = content,
         };
 
@@ -104,6 +104,7 @@ internal sealed class ReservedStrip : IDisposable
         _disposed = true;
         var data = Data();
         SHAppBarMessage(ABM_REMOVE, ref data);
+        (_window.Content as IDisposable)?.Dispose();
         _window.Close();
     }
 }

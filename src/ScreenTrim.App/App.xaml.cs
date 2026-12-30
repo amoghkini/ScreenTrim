@@ -81,6 +81,14 @@ public partial class App : Application
         _tray.DoubleClick += (_, _) => ShowSettings();
     }
 
+    private void RememberPlacement(Window window)
+    {
+        var size = window.RestoreBounds;
+        if (size.IsEmpty) return;
+        _settings.Window = new WindowPlacement(size.Width, size.Height, window.WindowState == WindowState.Maximized);
+        _store.Save(_settings);
+    }
+
     private void AnnounceUpdate()
     {
         if (_announced || _updater.ReadyVersion is not { } version) return;
@@ -127,16 +135,24 @@ public partial class App : Application
         {
             _window = new MainWindow(_settings, () => { _store.Save(_settings); Refresh(); },
                 _updater, RestartToUpdate);
+            if (_settings.Window is { } place)
+            {
+                _window.Width = Math.Max(place.Width, _window.MinWidth);
+                _window.Height = Math.Max(place.Height, _window.MinHeight);
+                if (place.Maximized) _window.WindowState = WindowState.Maximized;
+            }
+            _window.Closing += (sender, _) => RememberPlacement((Window)sender!);
             _window.Closed += (_, _) => _window = null;
         }
         _window.Show();
-        _window.WindowState = WindowState.Normal;
+        if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
         _window.Activate();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
+        if (_window is not null) RememberPlacement(_window);
         _strips.Dispose();
         _tray?.Dispose();
         _messages?.Dispose();
