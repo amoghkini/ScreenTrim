@@ -77,3 +77,14 @@ public class TaskbarLayoutTests
         Assert.Equal(new PixelRect(1920, 816, 3840, 1032), rect);
     }
 }
+
+public class ClockTimingTests
+{
+    [Theory]
+    [InlineData(0, 1000)]
+    [InlineData(250, 750)]
+    [InlineData(999, 1)]
+    public void Next_tick_lands_on_the_second_change(int millisecond, int wait) =>
+        Assert.Equal(TimeSpan.FromMilliseconds(wait),
+            ClockTiming.UntilNextSecond(new DateTime(2026, 12, 31, 10, 0, 5, millisecond)));
+}

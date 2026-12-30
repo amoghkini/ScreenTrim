@@ -20,8 +20,15 @@ internal static class StripContent
     private static FrameworkElement Clock()
     {
         var text = new TextBlock { Foreground = Brushes.Gray, FontSize = 48 };
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        void Update() => text.Text = DateTime.Now.ToString("ddd d MMM   HH:mm:ss");
+        var timer = new DispatcherTimer(DispatcherPriority.Normal);
+        void Update()
+        {
+            var now = DateTime.Now;
+            text.Text = now.ToString("ddd d MMM   HH:mm:ss");
+            // Aim each tick at the next second change. A fixed 1 s interval keeps whatever
+            // offset it started with, and drifts from the Windows clock.
+            timer.Interval = ClockTiming.UntilNextSecond(now);
+        }
         timer.Tick += (_, _) => Update();
         text.Loaded += (_, _) => { Update(); timer.Start(); };
         text.Unloaded += (_, _) => timer.Stop();
