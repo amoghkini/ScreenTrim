@@ -40,8 +40,15 @@
     <DockPanel x:Name="Root">
         <DockPanel DockPanel.Dock="Top" Height="36" Background="#EAEAEF">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button Style="{StaticResource TitleButton}" Content="Help" Click="OnHelp" />
-                <Button x:Name="UpdateButton" Style="{StaticResource TitleButton}" Click="OnUpdate" />
+                <Button x:Name="MoreButton" Style="{StaticResource TitleButton}" Content="⋯" FontSize="18"
+                        ToolTip="More" Click="OnMore">
+                    <Button.ContextMenu>
+                        <ContextMenu FontSize="13">
+                            <MenuItem Header="Help" Click="OnHelp" />
+                            <MenuItem x:Name="UpdateItem" Click="OnUpdate" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
                 <Button Style="{StaticResource TitleButton}" Content="—" ToolTip="Minimise" Click="OnMinimize" />
                 <Button x:Name="MaximizeButton" Style="{StaticResource TitleButton}" Content="☐" ToolTip="Maximise" Click="OnMaximize" />
                 <Button Style="{StaticResource TitleButton}" Content="✕" ToolTip="Close to tray" Click="OnClose" />

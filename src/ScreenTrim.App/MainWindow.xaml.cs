@@ -250,11 +250,22 @@ public partial class MainWindow : Window
 
     private void ShowUpdateState()
     {
-        UpdateButton.Content = _updater.ReadyVersion is null ? "Check for updates" : "Restart to update";
-        UpdateButton.IsEnabled = _updater.IsSupported && !_updater.IsBusy;
+        var ready = _updater.ReadyVersion is not null;
+        UpdateItem.Header = ready ? "Restart to update" : "Check for updates";
+        // A dot on the closed menu, so a waiting update is not missed.
+        MoreButton.Content = ready ? "⋯•" : "⋯";
+        UpdateItem.IsEnabled = _updater.IsSupported && !_updater.IsBusy;
         UpdateStatus.Text = _updater.IsSupported
             ? _updater.Status
             : "Install ScreenTrim with Setup.exe to get updates and start with Windows.";
+    }
+
+    private void OnMore(object sender, RoutedEventArgs e)
+    {
+        var menu = MoreButton.ContextMenu;
+        menu.PlacementTarget = MoreButton;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
     }
 
     private void OnHelp(object sender, RoutedEventArgs e)
