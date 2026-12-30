@@ -88,3 +88,29 @@ public class ClockTimingTests
         Assert.Equal(TimeSpan.FromMilliseconds(wait),
             ClockTiming.UntilNextSecond(new DateTime(2026, 12, 31, 10, 0, 5, millisecond)));
 }
+
+public class CursorGuardTests
+{
+    private static readonly PixelRect First = new(0, 0, 1920, 1080);
+    private static readonly PixelRect Second = new(1920, 0, 3840, 1080);
+    private static readonly PixelRect[] Both = [First, Second];
+    private static readonly BlockedStrip[] Bottom = [new(Second, ScreenEdge.Bottom, Second with { Top = 864 })];
+    private static readonly BlockedStrip[] Left = [new(Second, ScreenEdge.Left, Second with { Right = 2112 })];
+
+    [Theory]
+    [InlineData(2500, 800, 2500, 900, 2500, 863)]   // down into the strip
+    [InlineData(1900, 1000, 1925, 1000, 1925, 863)] // sideways from the other screen
+    public void Pointer_stays_above_a_bottom_strip(int fromX, int fromY, int toX, int toY, int x, int y) =>
+        Assert.Equal(new PixelPoint(x, y), CursorGuard.Redirect(Bottom, Both, new(fromX, fromY), new(toX, toY)));
+
+    [Fact]
+    public void Moves_outside_the_strip_are_left_alone() =>
+        Assert.Null(CursorGuard.Redirect(Bottom, Both, new(2500, 500), new(2500, 863)));
+
+    [Fact]
+    public void A_strip_between_two_screens_is_jumped_both_ways()
+    {
+        Assert.Equal(new PixelPoint(2112, 500), CursorGuard.Redirect(Left, Both, new(1919, 500), new(1925, 500)));
+        Assert.Equal(new PixelPoint(1919, 500), CursorGuard.Redirect(Left, Both, new(2112, 500), new(2100, 500)));
+    }
+}

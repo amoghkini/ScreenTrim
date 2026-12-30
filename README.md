@@ -6,6 +6,7 @@ Keep using a monitor with a damaged area by taking that area out of use.
 
 Reserve a strip on any edge of any monitor. Maximized and snapped windows stay out of it.
 A taskbar on that edge is moved to sit just above the strip.
+The mouse can be kept out of the strip.
 The strip can be plain black or show a clock. A tray icon opens the settings, pauses the strips or exits.
 
 Limits: full-screen apps still cover the whole monitor, and the mouse can still enter the strip.

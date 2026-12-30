@@ -64,6 +64,7 @@ public partial class MainWindow : Window
         foreach (var (edge, slider) in _sliders) slider.Value = saved.Margins[edge];
         ContentChoice.SelectedItem = StripContent.All.ContainsKey(saved.Content) ? saved.Content : "Black";
         MoveTaskbar.IsChecked = saved.MoveTaskbar;
+        BlockMouse.IsChecked = saved.BlockMouse;
         Details.Text = $"{monitor.Name}: {monitor.Bounds.Width} × {monitor.Bounds.Height}, " +
                        $"usable area {monitor.WorkArea.Width} × {monitor.WorkArea.Height}";
     }
@@ -77,7 +78,7 @@ public partial class MainWindow : Window
 
         if (margins.IsEmpty) _settings.Monitors.Remove(monitor.Id);
         else _settings.Monitors[monitor.Id] = new MonitorSettings(margins, (string)ContentChoice.SelectedItem,
-            MoveTaskbar.IsChecked == true);
+            MoveTaskbar.IsChecked == true, BlockMouse.IsChecked == true);
         _save();
     }
 
