@@ -28,13 +28,29 @@ second or third screen.
 - **Tray app.** Open settings, pause the strips or exit from the system tray.
 - **Remembers your setup.** Settings are kept per monitor and applied again when screens change.
 
+## Install
+
+Download `ScreenTrim-win-Setup.exe` from the
+[latest release](https://github.com/amoghkini/ScreenTrim/releases/latest) and run it. It installs
+for your user only, needs no administrator rights and includes .NET. The installer is not
+code-signed, so Windows may warn about an unknown publisher.
+
+The app checks for a new version when it starts, and on **Check for updates**. Once it is
+downloaded, click **Restart to update**. Tick **Start with Windows** to run it at sign-in.
+
+## Releasing
+
+Every push to `main` runs [the workflow](.github/workflows/release.yml): test, build, package
+with [Velopack](https://velopack.io) and publish a GitHub release numbered `0.1.<run number>`.
+Pull requests are tested and packaged, but not released.
+
 ## Requirements
 
 - Windows 10 or 11
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) to build:
   `winget install Microsoft.DotNet.SDK.8`
 
-## Getting started
+## Build from source
 
 ```powershell
 git clone https://github.com/amoghkini/ScreenTrim.git
@@ -91,7 +107,6 @@ and ScreenTrim starts with no strips.
   An auto-hiding taskbar is left alone.
 - **Force-closing** ScreenTrim can leave the taskbar raised. Start ScreenTrim again and use **Exit**.
 - **Administrator windows:** while one has focus, the mouse is not held back.
-- ScreenTrim does not start with Windows yet.
 - Pop-ups such as the Start menu are placed by Windows and have not been checked on every setup.
 
 ## Troubleshooting
@@ -120,7 +135,6 @@ The tests cover the core only. The Windows behaviour has to be checked by hand o
 
 ## Ideas for later
 
-- Start with Windows
 - More strip content, such as live scores
 - Display settings in the app: resolution, orientation, arrangement and brightness
 - Full-screen support through a virtual monitor mirrored onto the good area

@@ -8,13 +8,22 @@ public partial class MainWindow : Window
 {
     private readonly AppSettings _settings;
     private readonly Action _save;
+    private readonly Updater _updater;
+    private readonly Action _restartToUpdate;
     private readonly Dictionary<ScreenEdge, Slider> _sliders = [];
     private IReadOnlyList<MonitorDevice> _monitors = [];
 
-    internal MainWindow(AppSettings settings, Action save)
+    internal MainWindow(AppSettings settings, Action save, Updater updater, Action restartToUpdate)
     {
         InitializeComponent();
-        (_settings, _save) = (settings, save);
+        (_settings, _save, _updater, _restartToUpdate) = (settings, save, updater, restartToUpdate);
+        Title = $"ScreenTrim ({updater.Version})";
+        // Only an installed copy has a stable path to start and can update itself.
+        StartWithWindows.IsEnabled = updater.IsSupported;
+        StartWithWindows.IsChecked = AutoStart.IsEnabled;
+        updater.Changed += ShowUpdateState;
+        Closed += (_, _) => updater.Changed -= ShowUpdateState;
+        ShowUpdateState();
         foreach (var edge in new[] { ScreenEdge.Top, ScreenEdge.Bottom, ScreenEdge.Left, ScreenEdge.Right })
             Edges.Children.Add(EdgeRow(edge));
         ContentChoice.ItemsSource = StripContent.All.Keys;
@@ -81,6 +90,24 @@ public partial class MainWindow : Window
             MoveTaskbar.IsChecked == true, BlockMouse.IsChecked == true);
         _save();
     }
+
+    private void ShowUpdateState()
+    {
+        UpdateButton.Content = _updater.ReadyVersion is null ? "Check for updates" : "Restart to update";
+        UpdateButton.IsEnabled = _updater.IsSupported && !_updater.IsBusy;
+        UpdateStatus.Text = _updater.IsSupported
+            ? _updater.Status
+            : "Install ScreenTrim with Setup.exe to get updates and start with Windows.";
+    }
+
+    private async void OnUpdate(object sender, RoutedEventArgs e)
+    {
+        if (_updater.ReadyVersion is null) await _updater.CheckAndDownloadAsync();
+        else _restartToUpdate();
+    }
+
+    private void OnStartWithWindows(object sender, RoutedEventArgs e) =>
+        AutoStart.Set(StartWithWindows.IsChecked == true);
 
     private void OnClear(object sender, RoutedEventArgs e)
     {

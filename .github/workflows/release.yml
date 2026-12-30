@@ -1,0 +1,51 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# One release at a time, so versions are published in order.
+concurrency:
+  group: release-${{ github.ref }}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      VERSION: 0.1.${{ github.run_number }}
+      # Keep in step with the Velopack package version in ScreenTrim.App.csproj.
+      VPK_VERSION: 1.2.161
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Test
+        run: dotnet test
+
+      - name: Publish
+        run: dotnet publish src/ScreenTrim.App -c Release -r win-x64 --self-contained -p:Version=$env:VERSION -o publish
+
+      - name: Install the packaging tool
+        run: dotnet tool install -g vpk --version $env:VPK_VERSION
+
+      # The previous release lets vpk build a small delta update. The first release has none.
+      - name: Fetch the previous release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        continue-on-error: true
+        run: vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build the installer
+        run: vpk pack --packId ScreenTrim --packTitle ScreenTrim --packVersion $env:VERSION --packDir publish --mainExe ScreenTrim.exe
+
+      - name: Publish the release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} --publish --releaseName "ScreenTrim $env:VERSION" --tag "v$env:VERSION" --targetCommitish ${{ github.sha }}

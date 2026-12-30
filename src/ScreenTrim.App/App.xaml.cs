@@ -15,6 +15,8 @@ public partial class App : Application
 {
     private readonly StripManager _strips = new();
     private readonly DispatcherTimer _reapply = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly Updater _updater = new();
+    private bool _announced;
     private Mutex? _mutex;
     private EventWaitHandle? _showSignal;
     private SettingsStore _store = null!;
@@ -53,6 +55,11 @@ public partial class App : Application
         _strips.Apply(_settings);
 
         if (!e.Args.Contains("--background")) ShowSettings();
+        // At sign-in the taskbars can appear after us, so apply once more shortly.
+        else Dispatcher.BeginInvoke(async () => { await Task.Delay(TimeSpan.FromSeconds(10)); _reapply.Start(); });
+
+        _updater.Changed += AnnounceUpdate;
+        _ = _updater.CheckAndDownloadAsync();
     }
 
     private void CreateTray()
@@ -72,6 +79,20 @@ public partial class App : Application
             Visible = true,
         };
         _tray.DoubleClick += (_, _) => ShowSettings();
+    }
+
+    private void AnnounceUpdate()
+    {
+        if (_announced || _updater.ReadyVersion is not { } version) return;
+        _announced = true;
+        _tray?.ShowBalloonTip(5000, "ScreenTrim update ready",
+            $"Version {version} is downloaded. Open Settings to restart and update.", Forms.ToolTipIcon.Info);
+    }
+
+    private void RestartToUpdate()
+    {
+        _updater.ApplyAfterExit();
+        Shutdown();
     }
 
     private void ListenForExplorerRestart()
@@ -104,7 +125,8 @@ public partial class App : Application
     {
         if (_window is null)
         {
-            _window = new MainWindow(_settings, () => { _store.Save(_settings); Refresh(); });
+            _window = new MainWindow(_settings, () => { _store.Save(_settings); Refresh(); },
+                _updater, RestartToUpdate);
             _window.Closed += (_, _) => _window = null;
         }
         _window.Show();
