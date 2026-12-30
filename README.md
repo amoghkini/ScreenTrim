@@ -9,7 +9,8 @@ A taskbar on that edge is moved to sit just above the strip.
 The mouse can be kept out of the strip.
 The strip can be plain black or show a clock. A tray icon opens the settings, pauses the strips or exits.
 
-Limits: full-screen apps still cover the whole monitor, and the mouse can still enter the strip.
+Limits: full-screen apps still cover the whole monitor.
+The mouse is not held back while an administrator window has focus.
 Windows has no API for moving the taskbar, so a Windows update could break that part.
 
 ## Planned
