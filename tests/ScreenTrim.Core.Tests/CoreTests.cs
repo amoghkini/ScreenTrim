@@ -1,0 +1,57 @@
+using ScreenTrim.Core;
+
+namespace ScreenTrim.Core.Tests;
+
+public class CoreTests
+{
+    private static readonly PixelRect Second = new(1920, 0, 3840, 1080);
+
+    [Fact]
+    public void Bottom_fifth_of_1080p_is_216_pixels() =>
+        Assert.Equal(216, StripLayout.Thickness(Second, ScreenEdge.Bottom, 20));
+
+    [Fact]
+    public void Taskbar_inside_the_strip_is_not_added_on_top()
+    {
+        var aboveTaskbar = Second with { Bottom = 1032 };
+        var rect = StripLayout.Reserve(Second, aboveTaskbar, ScreenEdge.Bottom, 216);
+        Assert.Equal(new PixelRect(1920, 864, 3840, 1032), rect);
+    }
+
+    [Fact]
+    public void Strip_thinner_than_the_taskbar_reserves_nothing()
+    {
+        var rect = StripLayout.Reserve(Second, Second with { Bottom = 1032 }, ScreenEdge.Bottom, 20);
+        Assert.Equal(0, rect.Height);
+    }
+
+    [Fact]
+    public void Left_strip_starts_at_the_monitor_edge() =>
+        Assert.Equal(new PixelRect(1920, 0, 2112, 1080), StripLayout.Reserve(Second, Second, ScreenEdge.Left, 192));
+
+    [Fact]
+    public void Opposite_margins_leave_the_monitor_usable()
+    {
+        var margins = new MonitorMargins(Left: -5, Top: 50, Right: double.NaN, Bottom: 50).Normalized();
+        Assert.Equal(new MonitorMargins(0, 50, 0, 10), margins);
+    }
+
+    [Fact]
+    public void Settings_round_trip_and_survive_a_corrupt_file()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var store = new SettingsStore(Path.Combine(dir.FullName, "settings.json"));
+            var settings = new AppSettings();
+            settings.Monitors["A"] = new MonitorSettings(new MonitorMargins(Bottom: 20), "Clock");
+            store.Save(settings);
+            Assert.Equal(settings.Monitors["A"], store.Load().Monitors["a"]);
+
+            File.WriteAllText(store.Path, "{ not json");
+            Assert.Empty(store.Load().Monitors);
+            Assert.True(File.Exists(store.Path + ".bad"));
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+}
