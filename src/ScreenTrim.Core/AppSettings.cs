@@ -8,7 +8,7 @@ public sealed class AppSettings
     public Dictionary<string, MonitorSettings> Monitors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
-public sealed record MonitorSettings(MonitorMargins Margins, string Content = "Black");
+public sealed record MonitorSettings(MonitorMargins Margins, string Content = "Black", bool MoveTaskbar = true);
 
 public sealed class SettingsStore(string path)
 {

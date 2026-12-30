@@ -482,3 +482,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# The "*.app" rule above (macOS bundles) also matches this project folder.
+!src/ScreenTrim.App/

@@ -1,0 +1,123 @@
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using ScreenTrim.Core;
+using Forms = System.Windows.Forms;
+
+namespace ScreenTrim.App;
+
+/// <summary>
+/// Owns the tray icon, the strips and the settings window.
+/// Options: --background (no window at start), --settings &lt;file&gt;.
+/// </summary>
+public partial class App : Application
+{
+    private readonly StripManager _strips = new();
+    private readonly DispatcherTimer _reapply = new() { Interval = TimeSpan.FromSeconds(1) };
+    private Mutex? _mutex;
+    private EventWaitHandle? _showSignal;
+    private SettingsStore _store = null!;
+    private AppSettings _settings = null!;
+    private Forms.NotifyIcon? _tray;
+    private HwndSource? _messages;
+    private MainWindow? _window;
+    private bool _paused;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        _mutex = new Mutex(initiallyOwned: true, @"Local\ScreenTrim", out var first);
+        _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\ScreenTrim.Show");
+        if (!first)
+        {
+            _showSignal.Set();
+            Shutdown();
+            return;
+        }
+        ThreadPool.RegisterWaitForSingleObject(_showSignal,
+            (_, _) => Dispatcher.BeginInvoke(ShowSettings), null, Timeout.Infinite, executeOnlyOnce: false);
+
+        var option = Array.IndexOf(e.Args, "--settings");
+        _store = new SettingsStore(option >= 0 && option + 1 < e.Args.Length ? e.Args[option + 1] : SettingsStore.DefaultPath);
+        _settings = _store.Load();
+
+        // Never leave screen space reserved behind after a crash.
+        DispatcherUnhandledException += (_, _) => _strips.Clear();
+
+        CreateTray();
+        ListenForExplorerRestart();
+        _reapply.Tick += (_, _) => { _reapply.Stop(); Refresh(); };
+        SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
+        _strips.Apply(_settings);
+
+        if (!e.Args.Contains("--background")) ShowSettings();
+    }
+
+    private void CreateTray()
+    {
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("Settings", null, (_, _) => ShowSettings());
+        var pause = new Forms.ToolStripMenuItem("Pause strips") { CheckOnClick = true };
+        pause.CheckedChanged += (_, _) => { _paused = pause.Checked; Refresh(); };
+        menu.Items.Add(pause);
+        menu.Items.Add("Exit", null, (_, _) => Shutdown());
+
+        _tray = new Forms.NotifyIcon
+        {
+            Icon = System.Drawing.SystemIcons.Application,
+            Text = "ScreenTrim",
+            ContextMenuStrip = menu,
+            Visible = true,
+        };
+        _tray.DoubleClick += (_, _) => ShowSettings();
+    }
+
+    private void ListenForExplorerRestart()
+    {
+        // A restarted Explorer forgets all AppBars and announces itself with this message.
+        var taskbarCreated = Native.RegisterWindowMessage("TaskbarCreated");
+        _messages = new HwndSource(new HwndSourceParameters("ScreenTrim.Messages") { WindowStyle = 0 });
+        _messages.AddHook((IntPtr _, int message, IntPtr _, IntPtr _, ref bool _) =>
+        {
+            if (message == (int)taskbarCreated) _reapply.Start();
+            return IntPtr.Zero;
+        });
+    }
+
+    private void OnDisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() =>
+    {
+        // Several events arrive per change, so wait until they stop.
+        _reapply.Stop();
+        _reapply.Start();
+    });
+
+    private void Refresh()
+    {
+        if (_paused) _strips.Clear();
+        else _strips.Apply(_settings);
+        _window?.Reload();
+    }
+
+    private void ShowSettings()
+    {
+        if (_window is null)
+        {
+            _window = new MainWindow(_settings, () => { _store.Save(_settings); Refresh(); });
+            _window.Closed += (_, _) => _window = null;
+        }
+        _window.Show();
+        _window.WindowState = WindowState.Normal;
+        _window.Activate();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
+        _strips.Dispose();
+        _tray?.Dispose();
+        _messages?.Dispose();
+        base.OnExit(e);
+    }
+}

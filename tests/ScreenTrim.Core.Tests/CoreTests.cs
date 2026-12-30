@@ -55,3 +55,25 @@ public class CoreTests
         finally { dir.Delete(recursive: true); }
     }
 }
+
+public class TaskbarLayoutTests
+{
+    private static readonly PixelRect Monitor = new(1920, 0, 3840, 1080);
+    private static readonly PixelRect Home = new(1920, 1032, 3840, 1080);
+
+    [Fact]
+    public void Taskbar_moves_to_sit_directly_above_the_strip()
+    {
+        var moved = TaskbarLayout.Place(Monitor, Home, ScreenEdge.Bottom, 216);
+        Assert.Equal(new PixelRect(1920, 816, 3840, 864), moved);
+        Assert.Equal(ScreenEdge.Bottom, TaskbarLayout.EdgeOf(Monitor, moved));
+        Assert.Equal(Home, TaskbarLayout.Place(Monitor, moved, ScreenEdge.Bottom, 0));
+    }
+
+    [Fact]
+    public void Reservation_includes_room_for_the_moved_taskbar()
+    {
+        var rect = StripLayout.Reserve(Monitor, Monitor with { Bottom = 1032 }, ScreenEdge.Bottom, 216 + 48);
+        Assert.Equal(new PixelRect(1920, 816, 3840, 1032), rect);
+    }
+}

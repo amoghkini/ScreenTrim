@@ -1,0 +1,33 @@
+<Window x:Class="ScreenTrim.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ScreenTrim" Width="640" Height="430" WindowStartupLocation="CenterScreen">
+    <Grid Margin="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="220" />
+            <ColumnDefinition />
+        </Grid.ColumnDefinitions>
+
+        <ListBox x:Name="MonitorList" SelectionChanged="OnMonitorSelected" />
+
+        <StackPanel Grid.Column="1" Margin="16,0,0,0">
+            <TextBlock x:Name="Details" Margin="0,0,0,12" TextWrapping="Wrap" />
+            <TextBlock Text="Reserve on each edge (%)" FontWeight="SemiBold" Margin="0,0,0,8" />
+            <StackPanel x:Name="Edges" />
+
+            <DockPanel Margin="0,8,0,16">
+                <TextBlock Text="Strip shows" Width="64" VerticalAlignment="Center" />
+                <ComboBox x:Name="ContentChoice" Width="120" HorizontalAlignment="Left" />
+            </DockPanel>
+
+            <CheckBox x:Name="MoveTaskbar" Content="Move the taskbar out of the strip" Margin="0,0,0,16" />
+
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Apply" Width="90" Padding="4" Click="OnApply" />
+                <Button Content="Clear this monitor" Margin="8,0,0,0" Padding="8,4" Click="OnClear" />
+            </StackPanel>
+            <TextBlock Margin="0,12,0,0" Foreground="Gray" TextWrapping="Wrap"
+                       Text="Closing this window keeps ScreenTrim running in the system tray. Use Exit there to quit." />
+        </StackPanel>
+    </Grid>
+</Window>
