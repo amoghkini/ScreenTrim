@@ -2,29 +2,125 @@
 
 Keep using a monitor with a damaged area by taking that area out of use.
 
-## What works now
-
-Reserve a strip on any edge of any monitor. Maximized and snapped windows stay out of it.
-A taskbar on that edge is moved to sit just above the strip.
-The mouse can be kept out of the strip.
-The strip can be plain black or show a clock. A tray icon opens the settings, pauses the strips or exits.
-
-Limits: full-screen apps still cover the whole monitor.
-The mouse is not held back while an administrator window has focus.
-Windows has no API for moving the taskbar, so a Windows update could break that part.
-
-## Planned
-
-A virtual monitor the size of the good area, mirrored onto the damaged one, so full screen works too.
-
-## Build and run
-
-Needs Windows and the .NET 8 SDK.
+A monitor with broken lines across its bottom fifth still has a perfectly good top 80%.
+ScreenTrim tells Windows to stay out of the damaged part, so you can keep using it as a
+second or third screen.
 
 ```
-dotnet test
+  +----------------------------+
+  |                            |
+  |       your windows         |   good area
+  |                            |
+  +----------------------------+
+  | taskbar                    |   moved up, out of the damage
+  +----------------------------+
+  |////// reserved strip //////|   damaged area: black or a clock
+  +----------------------------+
+```
+
+## Features
+
+- **Per monitor, per edge.** Reserve a strip on the top, bottom, left or right of any connected screen.
+- **Windows stay out.** Maximized and snapped windows stop at the strip.
+- **Taskbar moves with it.** A taskbar on that edge is placed just before the strip.
+- **Mouse stays out.** The pointer stops at the strip, and can still cross to neighbouring screens.
+- **Strip content.** Plain black, or a clock.
+- **Tray app.** Open settings, pause the strips or exit from the system tray.
+- **Remembers your setup.** Settings are kept per monitor and applied again when screens change.
+
+## Requirements
+
+- Windows 10 or 11
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) to build:
+  `winget install Microsoft.DotNet.SDK.8`
+
+## Getting started
+
+```powershell
+git clone https://github.com/amoghkini/ScreenTrim.git
+cd ScreenTrim
 dotnet run --project src/ScreenTrim.App
 ```
 
-Settings are saved in `%APPDATA%\ScreenTrim\settings.json`.
-Options: `--background` starts without the window, `--settings <file>` uses another settings file.
+To build a copy you can start without a terminal:
+
+```powershell
+dotnet publish src/ScreenTrim.App -c Release -o publish
+.\publish\ScreenTrim.exe
+```
+
+The published copy needs the .NET 8 Desktop Runtime on the machine that runs it.
+
+## Using it
+
+1. Select the damaged monitor in the list.
+2. Move the slider for the damaged edge, for example **Bottom** to 20.
+3. Choose what the strip shows, and whether to move the taskbar and keep the mouse out.
+4. Click **Apply**.
+
+**Clear this monitor** removes its strips. Closing the window leaves ScreenTrim running in the
+tray. Double-click the tray icon to reopen it, or right-click for **Settings**, **Pause strips**
+and **Exit**.
+
+Two opposite edges can take at most 60% together, so a screen always stays usable.
+
+## Command line and settings
+
+| Option | Effect |
+|---|---|
+| `--background` | Start in the tray without opening the window |
+| `--settings <file>` | Use a different settings file |
+
+Settings are saved in `%APPDATA%\ScreenTrim\settings.json`. Margins are percentages of the
+monitor's width or height. If the file cannot be read, it is copied to `settings.json.bad`
+and ScreenTrim starts with no strips.
+
+## How it works
+
+| Part | Technique |
+|---|---|
+| Reserved strip | A borderless window registered as a Windows [AppBar](https://learn.microsoft.com/windows/win32/shell/application-desktop-toolbars), the mechanism the taskbar uses |
+| Taskbar | The taskbar window is moved directly, and moved again if Windows puts it back |
+| Mouse | A low-level mouse hook redirects moves that would enter a strip |
+| Monitor names | The Windows DisplayConfig API |
+
+## Limitations
+
+- **Full-screen apps** (video, games) still cover the whole monitor, including the damaged part.
+- **The taskbar move is unofficial.** Windows has no API for it, so an update could break it.
+  An auto-hiding taskbar is left alone.
+- **Force-closing** ScreenTrim can leave the taskbar raised. Start ScreenTrim again and use **Exit**.
+- **Administrator windows:** while one has focus, the mouse is not held back.
+- ScreenTrim does not start with Windows yet.
+- Pop-ups such as the Start menu are placed by Windows and have not been checked on every setup.
+
+## Troubleshooting
+
+| Problem | Try |
+|---|---|
+| The mouse misbehaves | Tray icon, then **Pause strips** |
+| Starting the app does nothing | It may already be running: look in the tray |
+| The build says a file is in use | **Exit** ScreenTrim from the tray, then build again |
+| A change to the code has no effect | **Exit** the running copy before starting the new one |
+
+## Project layout
+
+```
+src/ScreenTrim.Core    Geometry, cursor rules and settings, with no Windows UI code
+src/ScreenTrim.App     WPF window, tray icon and Windows API calls
+tests/                 Unit tests for the core
+```
+
+```powershell
+dotnet test      # runs the core tests
+dotnet build     # builds everything, including the app
+```
+
+The tests cover the core only. The Windows behaviour has to be checked by hand on real screens.
+
+## Ideas for later
+
+- Start with Windows
+- More strip content, such as live scores
+- Display settings in the app: resolution, orientation, arrangement and brightness
+- Full-screen support through a virtual monitor mirrored onto the good area
