@@ -18,7 +18,7 @@ internal sealed class StripManager : IDisposable
         var blocked = new List<BlockedStrip>();
         foreach (var monitor in monitors)
         {
-            if (!settings.Monitors.TryGetValue(monitor.Id, out var wanted)) continue;
+            if (!settings.Monitors.TryGetValue(monitor.Id, out var wanted) || !wanted.Enabled) continue;
             var bar = wanted.MoveTaskbar ? TaskbarMover.On(monitor.Bounds) : null;
             foreach (var edge in Enum.GetValues<ScreenEdge>())
             {
@@ -29,7 +29,7 @@ internal sealed class StripManager : IDisposable
                         StripLayout.Reserve(monitor.Bounds, monitor.Bounds, edge, thickness)));
 
                 var inStrip = bar is not null && TaskbarLayout.EdgeOf(monitor.Bounds, bar.Bounds) == edge;
-                _strips.Add(new ReservedStrip(monitor.Bounds, edge, thickness, StripContent.Create(wanted.Content),
+                _strips.Add(new ReservedStrip(monitor.Bounds, edge, thickness, StripContent.Create(wanted.Content), wanted.Color == "White",
                     inStrip ? TaskbarLayout.Depth(bar!.Bounds) : 0));
                 if (inStrip) _taskbars.Move(bar!, monitor.Bounds, edge, thickness);
             }

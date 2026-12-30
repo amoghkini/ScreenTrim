@@ -8,7 +8,9 @@ public sealed class AppSettings
     public Dictionary<string, MonitorSettings> Monitors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
-public sealed record MonitorSettings(MonitorMargins Margins, string Content = "Black", bool MoveTaskbar = true, bool BlockMouse = true);
+/// <param name="Enabled">Off keeps the values but reserves nothing.</param>
+public sealed record MonitorSettings(MonitorMargins Margins, string Content = "Blank", bool MoveTaskbar = true,
+    bool BlockMouse = true, bool Enabled = true, string Color = "Black");
 
 public sealed class SettingsStore(string path)
 {

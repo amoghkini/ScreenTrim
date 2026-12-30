@@ -11,7 +11,9 @@ public partial class MainWindow : Window
     private readonly Updater _updater;
     private readonly Action _restartToUpdate;
     private readonly Dictionary<ScreenEdge, Slider> _sliders = [];
+    private readonly MonitorMap _map = new();
     private IReadOnlyList<MonitorDevice> _monitors = [];
+    private MonitorDevice? _selected; // null while the map is shown
 
     internal MainWindow(AppSettings settings, Action save, Updater updater, Action restartToUpdate)
     {
@@ -24,9 +26,15 @@ public partial class MainWindow : Window
         updater.Changed += ShowUpdateState;
         Closed += (_, _) => updater.Changed -= ShowUpdateState;
         ShowUpdateState();
+
         foreach (var edge in new[] { ScreenEdge.Top, ScreenEdge.Bottom, ScreenEdge.Left, ScreenEdge.Right })
             Edges.Children.Add(EdgeRow(edge));
         ContentChoice.ItemsSource = StripContent.All.Keys;
+        ColorChoice.ItemsSource = new[] { "Black", "White" };
+
+        MapHost.Children.Add(_map);
+        _map.Chosen += Open;
+        _map.MenuRequested += FillMenu;
         Reload();
     }
 
@@ -52,43 +60,91 @@ public partial class MainWindow : Window
         return row;
     }
 
-    private MonitorDevice? Selected =>
-        MonitorList.SelectedIndex >= 0 ? _monitors[MonitorList.SelectedIndex] : null;
-
-    /// <summary>Re-reads the connected monitors, keeping the selection.</summary>
+    /// <summary>Re-reads the connected monitors and redraws whichever page is shown.</summary>
     internal void Reload()
     {
-        var selected = Selected?.Id;
         _monitors = Monitors.All();
-        MonitorList.ItemsSource = _monitors.Select((m, i) =>
-            $"{i + 1}. {m.Name}{(m.IsPrimary ? " (primary)" : "")}\n{m.Bounds.Width} × {m.Bounds.Height}").ToList();
-        var index = _monitors.ToList().FindIndex(m => m.Id == selected);
-        MonitorList.SelectedIndex = index >= 0 ? index : 0;
+        _map.Show(_monitors, _settings);
+
+        if (_selected is null) return;
+        var current = _monitors.FirstOrDefault(m => m.Id == _selected.Id);
+        if (current is null) ShowMap(); // unplugged
+        else Open(current);
     }
 
-    private void OnMonitorSelected(object sender, SelectionChangedEventArgs e)
+    private void ShowMap()
     {
-        if (Selected is not { } monitor) return;
-        var saved = _settings.Monitors.GetValueOrDefault(monitor.Id) ?? new MonitorSettings(new MonitorMargins());
+        _selected = null;
+        DetailPage.Visibility = Visibility.Collapsed;
+        MapPage.Visibility = Visibility.Visible;
+    }
+
+    private MonitorSettings SettingsFor(MonitorDevice monitor) =>
+        _settings.Monitors.GetValueOrDefault(monitor.Id) ?? new MonitorSettings(new MonitorMargins());
+
+    private void Open(MonitorDevice monitor)
+    {
+        _selected = monitor;
+        var saved = SettingsFor(monitor);
         foreach (var (edge, slider) in _sliders) slider.Value = saved.Margins[edge];
-        ContentChoice.SelectedItem = StripContent.All.ContainsKey(saved.Content) ? saved.Content : "Black";
+        Enabled.IsChecked = saved.Enabled;
+        ColorChoice.SelectedItem = saved.Color == "White" ? "White" : "Black";
+        ContentChoice.SelectedItem = StripContent.All.ContainsKey(saved.Content) ? saved.Content : "Blank";
         MoveTaskbar.IsChecked = saved.MoveTaskbar;
         BlockMouse.IsChecked = saved.BlockMouse;
-        Details.Text = $"{monitor.Name}: {monitor.Bounds.Width} × {monitor.Bounds.Height}, " +
+        Heading.Text = monitor.Name;
+        Details.Text = $"{monitor.Bounds.Width} × {monitor.Bounds.Height}{(monitor.IsPrimary ? ", primary" : "")}, " +
                        $"usable area {monitor.WorkArea.Width} × {monitor.WorkArea.Height}";
+        MapPage.Visibility = Visibility.Collapsed;
+        DetailPage.Visibility = Visibility.Visible;
     }
+
+    private void FillMenu(MonitorDevice monitor, ContextMenu menu)
+    {
+        menu.Items.Clear();
+        var saved = _settings.Monitors.GetValueOrDefault(monitor.Id);
+
+        var copy = new MenuItem { Header = "Copy settings from" };
+        foreach (var other in _monitors.Where(m => m.Id != monitor.Id))
+        {
+            if (!_settings.Monitors.TryGetValue(other.Id, out var source)) continue;
+            var number = _monitors.ToList().IndexOf(other) + 1;
+            var item = new MenuItem { Header = $"{number}. {other.Name.Replace("_", "__")}" };
+            item.Click += (_, _) => Store(monitor, source);
+            copy.Items.Add(item);
+        }
+        copy.IsEnabled = copy.Items.Count > 0;
+        menu.Items.Add(copy);
+
+        var toggle = new MenuItem { Header = saved?.Enabled == false ? "Turn strip on" : "Turn strip off" };
+        toggle.IsEnabled = saved is not null;
+        toggle.Click += (_, _) => Store(monitor, saved! with { Enabled = !saved.Enabled });
+        menu.Items.Add(toggle);
+    }
+
+    private void Store(MonitorDevice monitor, MonitorSettings settings)
+    {
+        _settings.Monitors[monitor.Id] = settings;
+        _save();
+    }
+
+    private void OnBack(object sender, RoutedEventArgs e) => ShowMap();
 
     private void OnApply(object sender, RoutedEventArgs e)
     {
-        if (Selected is not { } monitor) return;
+        if (_selected is not { } monitor) return;
         var margins = new MonitorMargins(
             _sliders[ScreenEdge.Left].Value, _sliders[ScreenEdge.Top].Value,
             _sliders[ScreenEdge.Right].Value, _sliders[ScreenEdge.Bottom].Value).Normalized();
 
-        if (margins.IsEmpty) _settings.Monitors.Remove(monitor.Id);
-        else _settings.Monitors[monitor.Id] = new MonitorSettings(margins, (string)ContentChoice.SelectedItem,
-            MoveTaskbar.IsChecked == true, BlockMouse.IsChecked == true);
-        _save();
+        if (margins.IsEmpty)
+        {
+            _settings.Monitors.Remove(monitor.Id);
+            _save();
+        }
+        else Store(monitor, new MonitorSettings(margins, (string)ContentChoice.SelectedItem,
+            MoveTaskbar.IsChecked == true, BlockMouse.IsChecked == true, Enabled.IsChecked == true,
+            (string)ColorChoice.SelectedItem));
     }
 
     private void ShowUpdateState()
@@ -111,7 +167,7 @@ public partial class MainWindow : Window
 
     private void OnClear(object sender, RoutedEventArgs e)
     {
-        if (Selected is not { } monitor) return;
+        if (_selected is not { } monitor) return;
         _settings.Monitors.Remove(monitor.Id);
         _save();
     }

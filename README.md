@@ -24,7 +24,9 @@ second or third screen.
 - **Windows stay out.** Maximized and snapped windows stop at the strip.
 - **Taskbar moves with it.** A taskbar on that edge is placed just before the strip.
 - **Mouse stays out.** The pointer stops at the strip, and can still cross to neighbouring screens.
-- **Strip content.** Plain black, or a clock.
+- **Strip content.** Black or white, blank or with a clock.
+- **Display map.** Monitors are drawn as Windows arranges them, with their wallpapers.
+- **On and off, copy.** Turn a monitor's strip off without losing its values, or copy another monitor's settings.
 - **Tray app.** Open settings, pause the strips or exit from the system tray.
 - **Remembers your setup.** Settings are kept per monitor and applied again when screens change.
 
@@ -69,12 +71,13 @@ The published copy needs the .NET 8 Desktop Runtime on the machine that runs it.
 
 ## Using it
 
-1. Select the damaged monitor in the list.
+1. Click the damaged display on the map.
 2. Move the slider for the damaged edge, for example **Bottom** to 20.
-3. Choose what the strip shows, and whether to move the taskbar and keep the mouse out.
+3. Choose the colour and content, and whether to move the taskbar and keep the mouse out.
 4. Click **Apply**.
 
-**Clear this monitor** removes its strips. Closing the window leaves ScreenTrim running in the
+Right-click a display to copy settings from another one, or to turn its strip on or off.
+**Clear this display** forgets its settings. Closing the window leaves ScreenTrim running in the
 tray. Double-click the tray icon to reopen it, or right-click for **Settings**, **Pause strips**
 and **Exit**.
 

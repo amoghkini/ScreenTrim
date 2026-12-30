@@ -114,3 +114,28 @@ public class CursorGuardTests
         Assert.Equal(new PixelPoint(1919, 500), CursorGuard.Redirect(Left, Both, new(2112, 500), new(2100, 500)));
     }
 }
+
+public class MapLayoutTests
+{
+    [Fact]
+    public void Keeps_the_arrangement_including_screens_left_of_and_above_the_primary()
+    {
+        var map = MapLayout.Fit([new(0, 0, 1920, 1080), new(-1920, -1080, 0, 0)], 384, 300);
+        Assert.Equal(new MapRect(192, 150, 192, 108), map[0]);
+        Assert.Equal(new MapRect(0, 42, 192, 108), map[1]);
+    }
+
+    [Fact]
+    public void Settings_saved_before_enable_and_colour_existed_load_as_enabled_and_black()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(file, """{"Monitors":{"A":{"Margins":{"Bottom":20},"Content":"Clock"}}}""");
+            var loaded = new SettingsStore(file).Load().Monitors["A"];
+            Assert.True(loaded.Enabled);
+            Assert.Equal("Black", loaded.Color);
+        }
+        finally { File.Delete(file); }
+    }
+}

@@ -12,7 +12,7 @@ internal static class StripContent
     public static readonly IReadOnlyDictionary<string, Func<FrameworkElement?>> All =
         new Dictionary<string, Func<FrameworkElement?>>
         {
-            ["Black"] = () => null,
+            ["Blank"] = () => null,
             ["Clock"] = Clock,
         };
 

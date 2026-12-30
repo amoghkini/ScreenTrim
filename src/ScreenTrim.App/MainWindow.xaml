@@ -1,22 +1,19 @@
 <Window x:Class="ScreenTrim.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ScreenTrim" Width="640" Height="540" WindowStartupLocation="CenterScreen">
-    <Grid Margin="12">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="220" />
-            <ColumnDefinition />
-        </Grid.ColumnDefinitions>
+        Title="ScreenTrim" Width="760" Height="600" MinWidth="620" MinHeight="560"
+        WindowStartupLocation="CenterScreen" Background="#F5F5F7" FontSize="13">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="14,6" />
+        </Style>
+    </Window.Resources>
 
-        <Grid.RowDefinitions>
-            <RowDefinition />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-
-        <Border Grid.Row="1" Grid.ColumnSpan="2" BorderBrush="LightGray" BorderThickness="0,1,0,0"
-                Margin="0,12,0,0" Padding="0,10,0,0">
+    <DockPanel Margin="20">
+        <Border DockPanel.Dock="Bottom" BorderBrush="#DDD" BorderThickness="0,1,0,0"
+                Margin="0,14,0,0" Padding="0,12,0,0">
             <DockPanel>
-                <Button x:Name="UpdateButton" DockPanel.Dock="Right" Padding="10,4" Click="OnUpdate" />
+                <Button x:Name="UpdateButton" DockPanel.Dock="Right" Click="OnUpdate" />
                 <StackPanel>
                     <CheckBox x:Name="StartWithWindows" Content="Start with Windows" Click="OnStartWithWindows" />
                     <TextBlock x:Name="UpdateStatus" Margin="0,4,12,0" Foreground="Gray" TextWrapping="Wrap" />
@@ -24,27 +21,47 @@
             </DockPanel>
         </Border>
 
-        <ListBox x:Name="MonitorList" SelectionChanged="OnMonitorSelected" />
-
-        <StackPanel Grid.Column="1" Margin="16,0,0,0">
-            <TextBlock x:Name="Details" Margin="0,0,0,12" TextWrapping="Wrap" />
-            <TextBlock Text="Reserve on each edge (%)" FontWeight="SemiBold" Margin="0,0,0,8" />
-            <StackPanel x:Name="Edges" />
-
-            <DockPanel Margin="0,8,0,16">
-                <TextBlock Text="Strip shows" Width="64" VerticalAlignment="Center" />
-                <ComboBox x:Name="ContentChoice" Width="120" HorizontalAlignment="Left" />
+        <Grid>
+            <!-- Page 1: all monitors -->
+            <DockPanel x:Name="MapPage">
+                <TextBlock DockPanel.Dock="Top" Text="Your displays" FontSize="22" FontWeight="SemiBold" />
+                <TextBlock DockPanel.Dock="Top" Margin="0,4,0,12" Foreground="Gray" TextWrapping="Wrap"
+                           Text="Click a display to change it. Right-click to copy settings or turn its strip on or off." />
+                <Border Background="White" CornerRadius="10" Padding="16">
+                    <Grid x:Name="MapHost" />
+                </Border>
             </DockPanel>
 
-            <CheckBox x:Name="MoveTaskbar" Content="Move the taskbar out of the strip" Margin="0,0,0,8" />
-            <CheckBox x:Name="BlockMouse" Content="Keep the mouse out of the strip" Margin="0,0,0,16" />
+            <!-- Page 2: one monitor -->
+            <ScrollViewer x:Name="DetailPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Button Content="← All displays" HorizontalAlignment="Left" Click="OnBack" />
+                    <TextBlock x:Name="Heading" Margin="0,12,0,0" FontSize="22" FontWeight="SemiBold" />
+                    <TextBlock x:Name="Details" Margin="0,2,0,14" Foreground="Gray" />
 
-            <StackPanel Orientation="Horizontal">
-                <Button Content="Apply" Width="90" Padding="4" Click="OnApply" />
-                <Button Content="Clear this monitor" Margin="8,0,0,0" Padding="8,4" Click="OnClear" />
-            </StackPanel>
-            <TextBlock Margin="0,12,0,0" Foreground="Gray" TextWrapping="Wrap"
-                       Text="Closing this window keeps ScreenTrim running in the system tray. Use Exit there to quit." />
-        </StackPanel>
-    </Grid>
+                    <Border Background="White" CornerRadius="10" Padding="16">
+                        <StackPanel>
+                            <CheckBox x:Name="Enabled" Content="Strip is on for this display" FontWeight="SemiBold"
+                                      Margin="0,0,0,14" />
+                            <TextBlock Text="Reserve on each edge (%)" Margin="0,0,0,8" />
+                            <StackPanel x:Name="Edges" />
+                            <WrapPanel Margin="0,8,0,12">
+                                <TextBlock Text="Colour" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <ComboBox x:Name="ColorChoice" Width="100" Margin="0,0,24,0" />
+                                <TextBlock Text="Shows" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <ComboBox x:Name="ContentChoice" Width="120" />
+                            </WrapPanel>
+                            <CheckBox x:Name="MoveTaskbar" Content="Move the taskbar out of the strip" Margin="0,0,0,8" />
+                            <CheckBox x:Name="BlockMouse" Content="Keep the mouse out of the strip" />
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                        <Button Content="Apply" IsDefault="True" Click="OnApply" />
+                        <Button Content="Clear this display" Margin="8,0,0,0" Click="OnClear" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
 </Window>
