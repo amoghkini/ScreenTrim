@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using Windows.Media.Control;
 using static ScreenTrim.App.Widgets.WidgetContext;
 
@@ -15,12 +16,18 @@ internal static class MediaWidgets
         var artist = Text(15, 0.7);
         GlobalSystemMediaTransportControlsSession? session = null;
 
-        context.Every(TimeSpan.FromSeconds(2), async () =>
+        // Shows what a click will do: pause while playing, otherwise play.
+        TextBlock playPause = null!;
+        void ShowState() => playPause.Text = PlayPauseIcon(
+            session?.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing);
+
+        async Task Refresh()
         {
             try
             {
                 var manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
                 session = manager.GetCurrentSession();
+                ShowState();
                 var media = session is null ? null : await session.TryGetMediaPropertiesAsync();
                 title.Text = string.IsNullOrEmpty(media?.Title) ? "Nothing playing" : media.Title;
                 artist.Text = media?.Artist ?? "";
@@ -29,15 +36,33 @@ internal static class MediaWidgets
             {
                 title.Text = "Nothing playing";
                 artist.Text = "";
+                playPause.Text = PlayPauseIcon(false);
             }
-        });
+        }
+
+        async Task Toggle()
+        {
+            try
+            {
+                if (session is null || !await session.TryTogglePlayPauseAsync()) return;
+                await Task.Delay(250); // the player reports its new state a moment later
+                await Refresh();
+            }
+            catch (Exception) { await Refresh(); }
+        }
+
+        playPause = Button(PlayPauseIcon(false), () => _ = Toggle(), "Play or pause");
+        // Every second, so that pausing from the player itself shows up quickly.
+        context.Every(TimeSpan.FromSeconds(1), () => _ = Refresh());
 
         return Row(
             Button("\uE892", () => _ = session?.TrySkipPreviousAsync(), "Previous"),
-            Button("\uE768", () => _ = session?.TryTogglePlayPauseAsync(), "Play or pause"),
+            playPause,
             Button("\uE893", () => _ = session?.TrySkipNextAsync(), "Next"),
             Column(title, artist));
     }
+
+    private static string PlayPauseIcon(bool playing) => playing ? "\uE769" : "\uE768";
 
     public static FrameworkElement Volume(WidgetContext context)
     {

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using static ScreenTrim.App.Widgets.WidgetContext;
 
 namespace ScreenTrim.App.Widgets;
@@ -66,10 +67,16 @@ internal static class TimeWidgets
             Stopwatches[context.MonitorId] = watch = new Stopwatch();
 
         var text = Text(32);
-        void Show() => text.Text = watch.Elapsed.ToString(@"hh\:mm\:ss");
+        TextBlock start = null!;
+        void Show()
+        {
+            text.Text = watch.Elapsed.ToString(@"hh\:mm\:ss");
+            start.Text = watch.IsRunning ? "\uE769" : "\uE768";
+        }
+        start = Button("\uE768", () => { if (watch.IsRunning) watch.Stop(); else watch.Start(); Show(); }, "Start or pause");
         context.Every(TimeSpan.FromMilliseconds(250), Show);
         return Row(text,
-            Button("\uE768", () => { if (watch.IsRunning) watch.Stop(); else watch.Start(); Show(); }, "Start or pause"),
+            start,
             Button("\uE72C", () => { watch.Reset(); Show(); }, "Reset"));
     }
 
@@ -79,6 +86,7 @@ internal static class TimeWidgets
             Pomodoros[context.MonitorId] = timer = new Pomodoro();
 
         var text = Text(28);
+        TextBlock start = null!;
         void Show()
         {
             var left = timer.Length - timer.Elapsed.Elapsed;
@@ -90,10 +98,12 @@ internal static class TimeWidgets
                 System.Media.SystemSounds.Asterisk.Play();
             }
             text.Text = $"{(timer.Resting ? "Break" : "Focus")} {left:mm\\:ss}";
+            start.Text = timer.Elapsed.IsRunning ? "\uE769" : "\uE768";
         }
+        start = Button("\uE768", () => { if (timer.Elapsed.IsRunning) timer.Elapsed.Stop(); else timer.Elapsed.Start(); Show(); }, "Start or pause");
         context.Every(TimeSpan.FromMilliseconds(250), Show);
         return Row(text,
-            Button("\uE768", () => { if (timer.Elapsed.IsRunning) timer.Elapsed.Stop(); else timer.Elapsed.Start(); Show(); }, "Start or pause"),
+            start,
             Button("\uE72C", () => { timer.Elapsed.Reset(); timer.Resting = false; Show(); }, "Reset"));
     }
 }
