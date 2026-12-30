@@ -44,7 +44,7 @@ jobs:
         run: vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build the installer
-        run: vpk pack --packId ScreenTrim --packTitle ScreenTrim --packVersion $env:VERSION --packDir publish --mainExe ScreenTrim.exe
+        run: vpk pack --packId ScreenTrim --packTitle ScreenTrim --packVersion $env:VERSION --packDir publish --mainExe ScreenTrim.exe --icon src/ScreenTrim.App/Assets/app.ico
 
       - name: Publish the release
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

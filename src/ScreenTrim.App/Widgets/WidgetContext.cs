@@ -63,6 +63,16 @@ internal sealed class WidgetContext(string monitorId, MonitorSettings settings) 
         return text;
     }
 
+    /// <summary>A dimmed icon before a value, so that readings can be told apart at a glance.</summary>
+    public static StackPanel Labelled(string icon, TextBlock value)
+    {
+        var glyph = Text(18, 0.6);
+        glyph.FontFamily = new System.Windows.Media.FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+        glyph.Text = icon;
+        glyph.Margin = new Thickness(0, 0, 8, 0);
+        return Row(glyph, value);
+    }
+
     public static StackPanel Row(params UIElement[] children)
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };

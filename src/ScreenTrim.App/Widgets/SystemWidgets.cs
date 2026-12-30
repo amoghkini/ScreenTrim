@@ -26,14 +26,14 @@ internal static class SystemWidgets
 
     private const double Gb = 1024 * 1024 * 1024;
 
-    private static FrameworkElement Every(WidgetContext context, int seconds, Func<string> read)
+    private static FrameworkElement Every(WidgetContext context, string icon, int seconds, Func<string> read)
     {
         var text = Text(22);
         context.Every(TimeSpan.FromSeconds(seconds), () => text.Text = read());
-        return text;
+        return Labelled(icon, text);
     }
 
-    public static FrameworkElement Battery(WidgetContext context) => Every(context, 5, () =>
+    public static FrameworkElement Battery(WidgetContext context) => Every(context, "\uE83F", 5, () =>
     {
         var power = Forms.SystemInformation.PowerStatus;
         if (power.BatteryChargeStatus.HasFlag(Forms.BatteryChargeStatus.NoSystemBattery)) return "No battery";
@@ -44,7 +44,7 @@ internal static class SystemWidgets
     public static FrameworkElement Cpu(WidgetContext context)
     {
         long lastIdle = 0, lastTotal = 0;
-        return Every(context, 2, () =>
+        return Every(context, "\uE950", 2, () =>
         {
             if (!GetSystemTimes(out var idle, out var kernel, out var user)) return "CPU –";
             var total = kernel + user; // kernel time includes idle time
@@ -54,14 +54,14 @@ internal static class SystemWidgets
         });
     }
 
-    public static FrameworkElement Memory(WidgetContext context) => Every(context, 3, () =>
+    public static FrameworkElement Memory(WidgetContext context) => Every(context, "\uE964", 3, () =>
     {
         var status = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
         if (!GlobalMemoryStatusEx(ref status)) return "Memory –";
         return $"Memory {(status.TotalPhysical - status.AvailablePhysical) / Gb:0.0} / {status.TotalPhysical / Gb:0.0} GB";
     });
 
-    public static FrameworkElement Disk(WidgetContext context) => Every(context, 30, () =>
+    public static FrameworkElement Disk(WidgetContext context) => Every(context, "\uEDA2", 30, () =>
     {
         try
         {
@@ -75,7 +75,7 @@ internal static class SystemWidgets
     {
         long lastDown = 0, lastUp = 0;
         var clock = new Stopwatch();
-        return Every(context, 2, () =>
+        return Every(context, "\uE968", 2, () =>
         {
             long down = 0, up = 0;
             foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
@@ -124,7 +124,7 @@ internal static class SystemWidgets
             }
             finally { reading = false; }
         });
-        return text;
+        return Labelled("\uE7F4", text);
     }
 
     /// <summary>3D engine use of the busiest graphics card. Null on the first call.</summary>

@@ -1,5 +1,8 @@
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
 using ScreenTrim.App.Widgets;
 using ScreenTrim.Core;
 
@@ -11,19 +14,31 @@ public partial class MainWindow : Window
     private readonly Action _save;
     private readonly Updater _updater;
     private readonly Action _restartToUpdate;
-    private readonly Dictionary<ScreenEdge, Slider> _sliders = [];
+    private readonly Func<bool> _paused;
+    private readonly Action<bool> _setPaused;
+    private readonly Dictionary<ScreenEdge, (Slider Slider, TextBlock Value)> _sliders = [];
+    private readonly Dictionary<string, RadioButton> _swatches = [];
+    private readonly Dictionary<string, RadioButton> _sizes = [];
+    /// <summary>Changes not applied yet, kept per monitor so that switching displays loses nothing.</summary>
+    private readonly Dictionary<string, MonitorSettings> _drafts = [];
     private readonly MonitorMap _map = new();
+    private readonly WidgetAreas _areas;
     private IReadOnlyList<MonitorDevice> _monitors = [];
-    private MonitorDevice? _selected; // null while the map is shown
-    private StripWidgets _widgets = new(); // being edited, saved on Apply
+    private MonitorDevice? _selected;
+    private StripWidgets _widgets = new();
     private StripView? _preview;
     private bool _loading;
+    private string _previewKey = "";
+    /// <summary>Taken over when the box is left, so that typing does not look up each half-typed name.</summary>
+    private string _previewCity = "";
 
-    internal MainWindow(AppSettings settings, Action save, Updater updater, Action restartToUpdate)
+    internal MainWindow(AppSettings settings, Action save, Updater updater, Action restartToUpdate,
+        Func<bool> paused, Action<bool> setPaused)
     {
         InitializeComponent();
         (_settings, _save, _updater, _restartToUpdate) = (settings, save, updater, restartToUpdate);
-        Title = TitleText.Text = $"ScreenTrim ({updater.Version})";
+        (_paused, _setPaused) = (paused, setPaused);
+        VersionText.Text = updater.IsSupported ? $"Version {updater.Version}" : "Development build";
         StateChanged += (_, _) => FitMaximized();
         Loaded += (_, _) => FitMaximized();
         Closed += (_, _) => _preview?.Dispose();
@@ -36,17 +51,35 @@ public partial class MainWindow : Window
 
         foreach (var edge in new[] { ScreenEdge.Top, ScreenEdge.Bottom, ScreenEdge.Left, ScreenEdge.Right })
             Edges.Children.Add(EdgeRow(edge));
-        ColorChoice.ItemsSource = StripView.Colors.Keys;
-        SizeChoice.ItemsSource = StripView.TextSizes.Keys;
-        BlockMouse.Click += (_, _) => ShowClickHint();
+        foreach (var (name, colors) in StripView.Colors)
+        {
+            var swatch = new RadioButton
+            {
+                Style = (Style)FindResource("Swatch"),
+                Background = new SolidColorBrush(colors.Back),
+                GroupName = "Colour",
+                ToolTip = name,
+            };
+            System.Windows.Automation.AutomationProperties.SetName(swatch, name);
+            swatch.Checked += OnEdited;
+            Swatches.Children.Add(_swatches[name] = swatch);
+        }
+        foreach (var name in StripView.TextSizes.Keys)
+        {
+            var size = new RadioButton { Style = (Style)FindResource("Segment"), Content = name, GroupName = "Size" };
+            size.Checked += OnEdited;
+            Sizes.Children.Add(_sizes[name] = size);
+        }
 
+        City.LostFocus += (_, _) => { _previewCity = City.Text.Trim(); Edited(); };
+        _areas = new WidgetAreas(Areas, () => { ShowFields(); Edited(); });
         MapHost.Children.Add(_map);
-        _map.Chosen += Open;
+        _map.Chosen += Select;
         _map.MenuRequested += FillMenu;
         Reload();
     }
 
-    private DockPanel EdgeRow(ScreenEdge edge)
+    private StackPanel EdgeRow(ScreenEdge edge)
     {
         var slider = new Slider
         {
@@ -54,155 +87,179 @@ public partial class MainWindow : Window
             TickFrequency = 1,
             IsSnapToTickEnabled = true,
         };
-        var value = new TextBlock { Width = 32, TextAlignment = TextAlignment.Right, Text = "0" };
-        slider.ValueChanged += (_, e) => value.Text = e.NewValue.ToString("0");
-        _sliders[edge] = slider;
+        System.Windows.Automation.AutomationProperties.SetName(slider, $"{edge} trim, percent");
+        var value = new TextBlock { HorizontalAlignment = HorizontalAlignment.Right };
+        value.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        slider.ValueChanged += (_, e) =>
+        {
+            if (_loading) return;
+            // Opposite edges share a limit: push the other one back as this one grows.
+            var opposite = _sliders[Opposite(edge)].Slider;
+            opposite.Value = Math.Min(opposite.Value, MonitorMargins.MaxPerAxis - e.NewValue);
+            Edited();
+        };
+        _sliders[edge] = (slider, value);
 
-        var row = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
-        var label = new TextBlock { Text = edge.ToString(), Width = 64 };
-        DockPanel.SetDock(label, Dock.Left);
-        DockPanel.SetDock(value, Dock.Right);
-        row.Children.Add(label);
-        row.Children.Add(value);
+        var header = new Grid();
+        header.Children.Add(new TextBlock { Text = edge.ToString() });
+        header.Children.Add(value);
+        var row = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
+        row.Children.Add(header);
         row.Children.Add(slider);
         return row;
     }
 
-    /// <summary>Re-reads the connected monitors and redraws whichever page is shown.</summary>
+    private static ScreenEdge Opposite(ScreenEdge edge) => edge switch
+    {
+        ScreenEdge.Left => ScreenEdge.Right,
+        ScreenEdge.Right => ScreenEdge.Left,
+        ScreenEdge.Top => ScreenEdge.Bottom,
+        _ => ScreenEdge.Top,
+    };
+
+    /// <summary>Re-reads the connected monitors and redraws. Unapplied changes are kept.</summary>
     internal void Reload()
     {
         _monitors = Monitors.All();
-        _map.Show(_monitors, _settings);
+        StripsOn.IsChecked = !_paused();
+        PauseHint.Text = _paused() ? "Paused: nothing is reserved." : "Switch off to pause all strips.";
 
-        if (_selected is null) return;
-        var current = _monitors.FirstOrDefault(m => m.Id == _selected.Id);
-        if (current is null) ShowMap(); // unplugged
-        else if (DetailPage.Visibility == Visibility.Visible) Open(current);
+        var current = _monitors.FirstOrDefault(m => m.Id == _selected?.Id)
+                      ?? _monitors.FirstOrDefault(m => _settings.Monitors.ContainsKey(m.Id))
+                      ?? _monitors.FirstOrDefault();
+        if (current is not null) Select(current);
     }
 
-    private void ShowMap()
-    {
-        MapPage.Visibility = Visibility.Visible;
-        _selected = null;
-        _preview?.Dispose();
-        Preview.Child = _preview = null;
-        HelpPage.Visibility = Visibility.Collapsed;
-        DetailPage.Visibility = Visibility.Collapsed;
-        MapPage.Visibility = Visibility.Visible;
-    }
-
-    private MonitorSettings SettingsFor(MonitorDevice monitor) =>
+    private MonitorSettings SavedFor(MonitorDevice monitor) =>
         _settings.Monitors.GetValueOrDefault(monitor.Id) ?? new MonitorSettings(new MonitorMargins());
 
-    private void Open(MonitorDevice monitor)
+    private void Select(MonitorDevice monitor)
     {
         _selected = monitor;
-        var saved = SettingsFor(monitor);
-        foreach (var (edge, slider) in _sliders) slider.Value = saved.Margins[edge];
-        Enabled.IsChecked = saved.Enabled;
+        Load(_drafts.GetValueOrDefault(monitor.Id) ?? SavedFor(monitor));
+    }
+
+    /// <summary>Puts settings into the controls.</summary>
+    private void Load(MonitorSettings settings)
+    {
+        if (_selected is not { } monitor) return;
         _loading = true;
-        ColorChoice.SelectedItem = StripView.Colors.ContainsKey(saved.Color) ? saved.Color : "Black";
-        SizeChoice.SelectedItem = StripView.TextSizes.ContainsKey(saved.TextSize) ? saved.TextSize : "Medium";
-        City.Text = saved.City;
-        TimeZones.Text = saved.TimeZones;
-        CountdownTo.Text = saved.CountdownTo;
-        _widgets = saved.EffectiveWidgets();
-        MoveTaskbar.IsChecked = saved.MoveTaskbar;
-        BlockMouse.IsChecked = saved.BlockMouse;
+        foreach (var (edge, (slider, _)) in _sliders) slider.Value = settings.Margins[edge];
+        Enabled.IsChecked = settings.Enabled;
+        MoveTaskbar.IsChecked = settings.MoveTaskbar;
+        BlockMouse.IsChecked = settings.BlockMouse;
+        _swatches.GetValueOrDefault(settings.Color, _swatches["Black"]).IsChecked = true;
+        _sizes.GetValueOrDefault(settings.TextSize, _sizes["Medium"]).IsChecked = true;
+        City.Text = _previewCity = settings.City;
+        TimeZones.Text = settings.TimeZones;
+        CountdownTo.Text = settings.CountdownTo;
+        _widgets = settings.EffectiveWidgets();
+        _areas.Show(_widgets);
         Heading.Text = monitor.Name;
-        Details.Text = $"{monitor.Bounds.Width} × {monitor.Bounds.Height}{(monitor.IsPrimary ? ", primary" : "")}, " +
-                       $"usable area {monitor.WorkArea.Width} × {monitor.WorkArea.Height}";
-        MapPage.Visibility = Visibility.Collapsed;
-        HelpPage.Visibility = Visibility.Collapsed;
-        DetailPage.Visibility = Visibility.Visible;
         _loading = false;
-        ShowAreas();
+        ShowFields();
+        ShowState(Current());
     }
 
     /// <summary>The settings as the page shows them now.</summary>
-    private MonitorSettings Edited()
+    private MonitorSettings Current()
     {
-        var margins = new MonitorMargins(
-            _sliders[ScreenEdge.Left].Value, _sliders[ScreenEdge.Top].Value,
-            _sliders[ScreenEdge.Right].Value, _sliders[ScreenEdge.Bottom].Value).Normalized();
+        double Value(ScreenEdge edge) => _sliders[edge].Slider.Value;
+        var margins = new MonitorMargins(Value(ScreenEdge.Left), Value(ScreenEdge.Top),
+            Value(ScreenEdge.Right), Value(ScreenEdge.Bottom)).Normalized();
+        var color = _swatches.First(s => s.Value.IsChecked == true).Key;
+        var size = _sizes.First(s => s.Value.IsChecked == true).Key;
         return new MonitorSettings(margins, "Blank", MoveTaskbar.IsChecked == true, BlockMouse.IsChecked == true,
-            Enabled.IsChecked == true, (string)ColorChoice.SelectedItem, _widgets.Copy(),
-            (string)SizeChoice.SelectedItem, City.Text.Trim(), TimeZones.Text.Trim(), CountdownTo.Text.Trim());
+            Enabled.IsChecked == true, color, _widgets.Copy(), size,
+            City.Text.Trim(), TimeZones.Text.Trim(), CountdownTo.Text.Trim());
     }
 
-    /// <summary>Rebuilds the three widget lists and the preview.</summary>
-    private void ShowAreas()
+    private void OnEdited(object sender, RoutedEventArgs e) => Edited();
+
+    /// <summary>Records the change as a draft and redraws what depends on it.</summary>
+    private void Edited()
     {
-        Areas.Children.Clear();
-        Areas.Children.Add(Area("Left / top", _widgets.Left));
-        Areas.Children.Add(Area("Centre", _widgets.Center));
-        Areas.Children.Add(Area("Right / bottom", _widgets.Right));
-        ShowClickHint();
-        ShowPreview();
+        if (_loading || _selected is not { } monitor) return;
+        var edited = Current();
+        var saved = SavedFor(monitor);
+        // Compared as JSON because the widget lists have no value equality.
+        static string Json(MonitorSettings s) => JsonSerializer.Serialize(s with { Content = "Blank", Widgets = s.EffectiveWidgets() });
+        if (Json(edited) == Json(saved)) _drafts.Remove(monitor.Id);
+        else _drafts[monitor.Id] = edited;
+        ShowState(edited);
     }
 
-    private StackPanel Area(string title, List<string> names)
+    /// <summary>Everything that mirrors the values: labels, diagram, map, preview and the save bar.</summary>
+    private void ShowState(MonitorSettings settings)
     {
-        var panel = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
-        panel.Children.Add(new TextBlock { Text = title, Margin = new Thickness(0, 0, 0, 4) });
-
-        var list = new ListBox { Height = 110, ItemsSource = names.ToList() };
-        panel.Children.Add(list);
-
-        var add = new Button { Content = "+ Add", Padding = new Thickness(8, 2, 8, 2), ContextMenu = new ContextMenu() };
-        foreach (var group in WidgetCatalog.All.GroupBy(w => w.Group))
+        if (_selected is not { } monitor) return;
+        var bounds = monitor.Bounds;
+        foreach (var (edge, (_, value)) in _sliders)
         {
-            var menu = new MenuItem { Header = group.Key };
-            foreach (var widget in group)
-            {
-                var item = new MenuItem { Header = widget.Name };
-                item.Click += (_, _) => { names.Add(widget.Name); ShowAreas(); };
-                menu.Items.Add(item);
-            }
-            add.ContextMenu.Items.Add(menu);
-        }
-        add.Click += (_, _) => { add.ContextMenu.PlacementTarget = add; add.ContextMenu.IsOpen = true; };
-
-        Button Small(string label, string tip, Action<int> action)
-        {
-            var button = new Button { Content = label, ToolTip = tip, Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(4, 0, 0, 0) };
-            button.Click += (_, _) =>
-            {
-                if (list.SelectedIndex < 0) return;
-                action(list.SelectedIndex);
-                ShowAreas();
-            };
-            return button;
-        }
-        void Swap(int a, int b)
-        {
-            if (b >= 0 && b < names.Count) (names[a], names[b]) = (names[b], names[a]);
+            var pixels = StripLayout.Thickness(bounds, edge, settings.Margins[edge]);
+            value.Text = pixels == 0 ? "Off" : $"{settings.Margins[edge]:0}% · {pixels} px";
         }
 
-        var buttons = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-        buttons.Children.Add(add);
-        buttons.Children.Add(Small("↑", "Move earlier", i => Swap(i, i - 1)));
-        buttons.Children.Add(Small("↓", "Move later", i => Swap(i, i + 1)));
-        buttons.Children.Add(Small("✕", "Remove", names.RemoveAt));
-        panel.Children.Add(buttons);
-        return panel;
+        var margins = settings.Margins;
+        var usableWidth = (int)(bounds.Width * (1 - (margins.Left + margins.Right) / 100));
+        var usableHeight = (int)(bounds.Height * (1 - (margins.Top + margins.Bottom) / 100));
+        UsableText.Text = margins.IsEmpty ? "Whole screen in use" : $"Usable: about {usableWidth} × {usableHeight}";
+        Details.Text = $"{bounds.Width} × {bounds.Height}{(monitor.IsPrimary ? " · Main display" : "")}";
+
+        ShowDiagram(monitor, settings);
+        ShowPreview(monitor, settings);
+        ClickHint.Visibility = settings.BlockMouse && !margins.IsEmpty &&
+                               settings.Widgets!.All.Any(n => WidgetCatalog.Find(n)?.NeedsClicks == true)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        _map.Show(_monitors, _settings, _drafts, monitor.Id);
+        ShowSaveState(settings);
     }
 
-    private void ShowClickHint() => ClickHint.Text =
-        BlockMouse.IsChecked == true && _widgets.All.Any(n => WidgetCatalog.Find(n)?.NeedsClicks == true)
-            ? "Some of these widgets have buttons. Untick \"Keep the mouse out of the strip\" to click them."
-            : "";
-
-    private void ShowPreview()
+    private void ShowSaveState(MonitorSettings settings)
     {
-        if (_selected is null) return;
+        var dirty = _drafts.ContainsKey(_selected!.Id);
+        var isNew = !_settings.Monitors.ContainsKey(_selected.Id);
+        // With nothing reserved there is nothing to store for a new display.
+        var needsEdge = dirty && isNew && settings.Margins.IsEmpty;
+        ApplyButton.IsEnabled = dirty && !needsEdge;
+        DiscardButton.Visibility = dirty ? Visibility.Visible : Visibility.Collapsed;
+        DirtyDot.Visibility = dirty ? Visibility.Visible : Visibility.Collapsed;
+        SaveState.Text = needsEdge ? "Trim at least one edge to apply."
+            : dirty && settings.Margins.IsEmpty ? "Applying will remove the strip from this display."
+            : dirty ? "Changes not applied yet"
+            : isNew ? "Move a slider to start trimming this display."
+            : "All changes applied";
+    }
+
+    private void ShowDiagram(MonitorDevice monitor, MonitorSettings settings)
+    {
+        const double width = 300;
+        var height = width * monitor.Bounds.Height / monitor.Bounds.Width;
+        (DiagramScreen.Width, DiagramScreen.Height) = (width, height);
+        DiagramScreen.Background = _map.WallpaperFor(monitor.Id);
+        DiagramScreen.Children.Clear();
+        foreach (var strip in MonitorMap.Strips(settings, width, height)) DiagramScreen.Children.Add(strip);
+    }
+
+    /// <summary>The strip at a readable size. Rebuilt only when what it shows changes.</summary>
+    private void ShowPreview(MonitorDevice monitor, MonitorSettings settings)
+    {
+        var shown = settings with { City = _previewCity, Margins = new MonitorMargins(), Enabled = true, BlockMouse = true, MoveTaskbar = true };
+        var key = monitor.Id + JsonSerializer.Serialize(shown);
+        if (key == _previewKey) return;
+        _previewKey = key;
         _preview?.Dispose();
-        Preview.Child = _preview = new StripView(_selected.Id, Edited(), vertical: false);
+        _preview = new StripView(monitor.Id, shown, vertical: false) { Width = 1100, Height = 120, IsHitTestVisible = false };
+        Preview.Child = _preview;
     }
 
-    private void OnLookChanged(object sender, RoutedEventArgs e)
+    private void ShowFields()
     {
-        if (!_loading && _selected is not null) ShowPreview();
+        static Visibility When(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
+        CityField.Visibility = When(_widgets.All.Contains("Weather"));
+        ZonesField.Visibility = When(_widgets.All.Contains("World clocks"));
+        CountdownField.Visibility = When(_widgets.All.Contains("Countdown"));
     }
 
     private void FillMenu(MonitorDevice monitor, ContextMenu menu)
@@ -226,55 +283,81 @@ public partial class MainWindow : Window
         toggle.IsEnabled = saved is not null;
         toggle.Click += (_, _) => Store(monitor, saved! with { Enabled = !saved.Enabled });
         menu.Items.Add(toggle);
+
+        menu.Items.Add(new Separator());
+        var clear = new MenuItem { Header = "Clear this display", IsEnabled = saved is not null };
+        clear.Click += (_, _) => Remove(monitor);
+        menu.Items.Add(clear);
     }
 
     private void Store(MonitorDevice monitor, MonitorSettings settings)
     {
+        _drafts.Remove(monitor.Id);
         _settings.Monitors[monitor.Id] = settings;
-        _save();
+        Save();
     }
 
-    private void OnBack(object sender, RoutedEventArgs e) => ShowMap();
+    private void Remove(MonitorDevice monitor)
+    {
+        _drafts.Remove(monitor.Id);
+        _settings.Monitors.Remove(monitor.Id);
+        Save();
+    }
+
+    private void Save()
+    {
+        _save();
+        Reload();
+    }
+
+    private void OnDisplayMenu(object sender, RoutedEventArgs e)
+    {
+        if (_selected is not { } monitor) return;
+        var menu = new ContextMenu { PlacementTarget = DisplayMenu, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        FillMenu(monitor, menu);
+        menu.IsOpen = true;
+    }
 
     private void OnApply(object sender, RoutedEventArgs e)
     {
         if (_selected is not { } monitor) return;
-        var edited = Edited();
-        if (edited.Margins.IsEmpty)
-        {
-            _settings.Monitors.Remove(monitor.Id);
-            _save();
-        }
+        var edited = Current();
+        if (edited.Margins.IsEmpty) Remove(monitor);
         else Store(monitor, edited);
     }
+
+    private void OnDiscard(object sender, RoutedEventArgs e)
+    {
+        if (_selected is not { } monitor) return;
+        _drafts.Remove(monitor.Id);
+        Load(SavedFor(monitor));
+    }
+
+    private void OnNavigate(object sender, RoutedEventArgs e)
+    {
+        if (DisplaysPage is null) return; // raised while the XAML is still loading
+        static Visibility When(RadioButton nav) => nav.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        DisplaysPage.Visibility = When(NavDisplays);
+        SettingsPage.Visibility = When(NavSettings);
+        HelpPage.Visibility = When(NavHelp);
+        // Apply answers Enter only while it can be seen.
+        ApplyButton.IsDefault = NavDisplays.IsChecked == true;
+    }
+
+    private void OnPause(object sender, RoutedEventArgs e) => _setPaused(StripsOn.IsChecked != true);
 
     private void ShowUpdateState()
     {
         var ready = _updater.ReadyVersion is not null;
-        UpdateItem.Header = ready ? "Restart to update" : "Check for updates";
-        // A dot on the closed menu, so a waiting update is not missed.
-        MoreButton.Content = ready ? "⋯•" : "⋯";
-        UpdateItem.IsEnabled = _updater.IsSupported && !_updater.IsBusy;
+        CheckButton.Content = ready ? "Restart to update" : "Check for updates";
+        CheckButton.IsEnabled = _updater.IsSupported && !_updater.IsBusy;
+        UpdateButton.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
         UpdateStatus.Text = _updater.IsSupported
             ? _updater.Status
             : "Install ScreenTrim with Setup.exe to get updates and start with Windows.";
     }
 
-    private void OnMore(object sender, RoutedEventArgs e)
-    {
-        var menu = MoreButton.ContextMenu;
-        menu.PlacementTarget = MoreButton;
-        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
-        menu.IsOpen = true;
-    }
-
     private void OnExitApp(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
-
-    private void OnHelp(object sender, RoutedEventArgs e)
-    {
-        MapPage.Visibility = DetailPage.Visibility = Visibility.Collapsed;
-        HelpPage.Visibility = Visibility.Visible;
-    }
 
     private void OnLink(object sender, System.Windows.Navigation.RequestNavigateEventArgs e) =>
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
@@ -291,6 +374,7 @@ public partial class MainWindow : Window
     {
         var maximized = WindowState == WindowState.Maximized;
         Root.Margin = new Thickness(maximized ? 7 : 0);
+        MaximizeButton.Content = maximized ? "\uE923" : "\uE922";
         MaximizeButton.ToolTip = maximized ? "Restore" : "Maximise";
     }
 
@@ -302,11 +386,4 @@ public partial class MainWindow : Window
 
     private void OnStartWithWindows(object sender, RoutedEventArgs e) =>
         AutoStart.Set(StartWithWindows.IsChecked == true);
-
-    private void OnClear(object sender, RoutedEventArgs e)
-    {
-        if (_selected is not { } monitor) return;
-        _settings.Monitors.Remove(monitor.Id);
-        _save();
-    }
 }

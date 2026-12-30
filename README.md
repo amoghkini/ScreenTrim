@@ -28,6 +28,7 @@ second or third screen.
   clock, date, world clocks, countdown, stopwatch, Pomodoro, battery, CPU, GPU, memory, disk space,
   network speed, now playing, volume and weather ([Open-Meteo](https://open-meteo.com), no API key).
 - **Display map.** Monitors are drawn as Windows arranges them, with their wallpapers.
+- **Light and dark.** The window follows the Windows app theme.
 - **On and off, copy.** Turn a monitor's strip off without losing its values, or copy another monitor's settings.
 - **Tray app.** Open settings, pause the strips or exit from the system tray.
 - **Remembers your setup.** Settings are kept per monitor and applied again when screens change.
@@ -39,8 +40,8 @@ Download `ScreenTrim-win-Setup.exe` from the
 for your user only, needs no administrator rights and includes .NET. The installer is not
 code-signed, so Windows may warn about an unknown publisher.
 
-The app checks for a new version when it starts, and on **Check for updates**. Once it is
-downloaded, click **Restart to update**. Tick **Start with Windows** to run it at sign-in.
+The app checks for a new version when it starts, and on **Settings > Check for updates**. Once it is
+downloaded, click **Restart to update**. Turn on **Settings > Start with Windows** to run it at sign-in.
 
 ## Releasing
 
@@ -75,14 +76,15 @@ The published copy needs the .NET 8 Desktop Runtime on the machine that runs it.
 
 1. Click the damaged display on the map.
 2. Move the slider for the damaged edge, for example **Bottom** to 20.
-3. Add widgets, choose a colour, and decide whether to move the taskbar and keep the mouse out.
+3. Add widgets and drag them into place, choose a colour, and decide whether to move the taskbar and
+   keep the mouse out.
 4. Click **Apply**.
 
-Right-click a display to copy settings from another one, or to turn its strip on or off.
-**Clear this display** forgets its settings. Closing the window leaves ScreenTrim running in the
-tray. Double-click the tray icon to reopen it, or right-click for **Settings**, **Pause strips**
-and **Exit**. You can also quit from the **⋯** menu in the window, which holds **Help** and
-**Check for updates** too.
+Right-click a display, or use its **⋯** button, to copy settings from another one, turn its strip on
+or off, or **Clear this display**. Unapplied changes are kept while you move between displays.
+Closing the window leaves ScreenTrim running in the tray. Double-click the tray icon to reopen it, or
+right-click for **Open ScreenTrim**, **Pause strips** and **Exit**. You can also pause with **Strips
+active** in the window, and quit from **Settings**.
 
 Two opposite edges can take at most 60% together, so a screen always stays usable.
 

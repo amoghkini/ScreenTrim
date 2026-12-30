@@ -25,6 +25,7 @@ public partial class App : Application
     private HwndSource? _messages;
     private MainWindow? _window;
     private bool _paused;
+    private Forms.ToolStripMenuItem? _pauseItem;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -45,6 +46,9 @@ public partial class App : Application
         _store = new SettingsStore(option >= 0 && option + 1 < e.Args.Length ? e.Args[option + 1] : SettingsStore.DefaultPath);
         _settings = _store.Load();
 
+        Theme.Apply(this);
+        SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
+
         // Never leave screen space reserved behind after a crash.
         DispatcherUnhandledException += (_, _) => _strips.Clear();
 
@@ -62,23 +66,50 @@ public partial class App : Application
         _ = _updater.CheckAndDownloadAsync();
     }
 
+    private static System.Drawing.Icon TrayIcon(string file)
+    {
+        using var stream = GetResourceStream(new Uri($"pack://application:,,,/ScreenTrim;component/Assets/{file}")).Stream;
+        return new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize);
+    }
+
     private void CreateTray()
     {
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Settings", null, (_, _) => ShowSettings());
-        var pause = new Forms.ToolStripMenuItem("Pause strips") { CheckOnClick = true };
-        pause.CheckedChanged += (_, _) => { _paused = pause.Checked; Refresh(); };
-        menu.Items.Add(pause);
+        var menu = new Forms.ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true };
+        var open = new Forms.ToolStripMenuItem("Open ScreenTrim", null, (_, _) => ShowSettings());
+        open.Font = new System.Drawing.Font(open.Font, System.Drawing.FontStyle.Bold);
+        menu.Items.Add(open);
+        _pauseItem = new Forms.ToolStripMenuItem("Pause strips", null, (_, _) => SetPaused(!_paused));
+        menu.Items.Add(_pauseItem);
+        menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => Shutdown());
 
         _tray = new Forms.NotifyIcon
         {
-            Icon = System.Drawing.SystemIcons.Application,
+            Icon = TrayIcon("app.ico"),
             Text = "ScreenTrim",
             ContextMenuStrip = menu,
             Visible = true,
         };
         _tray.DoubleClick += (_, _) => ShowSettings();
+    }
+
+    private void SetPaused(bool paused)
+    {
+        _paused = paused;
+        _pauseItem!.Checked = paused;
+        if (_tray is not null)
+        {
+            var old = _tray.Icon;
+            _tray.Icon = TrayIcon(paused ? "paused.ico" : "app.ico");
+            _tray.Text = paused ? "ScreenTrim (paused)" : "ScreenTrim";
+            old?.Dispose();
+        }
+        Refresh();
+    }
+
+    private void OnPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category == UserPreferenceCategory.General) Dispatcher.BeginInvoke(() => Theme.Apply(this));
     }
 
     private void RememberPlacement(Window window)
@@ -134,7 +165,7 @@ public partial class App : Application
         if (_window is null)
         {
             _window = new MainWindow(_settings, () => { _store.Save(_settings); Refresh(); },
-                _updater, RestartToUpdate);
+                _updater, RestartToUpdate, () => _paused, SetPaused);
             if (_settings.Window is { } place)
             {
                 _window.Width = Math.Max(place.Width, _window.MinWidth);
@@ -152,6 +183,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
+        SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
         if (_window is not null) RememberPlacement(_window);
         _strips.Dispose();
         _tray?.Dispose();

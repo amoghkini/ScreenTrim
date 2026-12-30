@@ -16,6 +16,8 @@ internal sealed class StripView : Grid, IDisposable
             ["White"] = (System.Windows.Media.Colors.White, Color.FromRgb(0x20, 0x20, 0x20)),
             ["Dark grey"] = (Color.FromRgb(0x1F, 0x1F, 0x1F), Color.FromRgb(0xE0, 0xE0, 0xE0)),
             ["Navy"] = (Color.FromRgb(0x0B, 0x1B, 0x3A), Color.FromRgb(0xDC, 0xE6, 0xFF)),
+            ["Forest"] = (Color.FromRgb(0x0E, 0x2A, 0x20), Color.FromRgb(0xD5, 0xF2, 0xE3)),
+            ["Plum"] = (Color.FromRgb(0x2A, 0x14, 0x35), Color.FromRgb(0xF0, 0xDF, 0xFA)),
         };
 
     public static readonly IReadOnlyDictionary<string, double> TextSizes =
@@ -28,6 +30,9 @@ internal sealed class StripView : Grid, IDisposable
         _context = new WidgetContext(monitorId, settings);
         var (back, text) = Colors.GetValueOrDefault(settings.Color, Colors["Black"]);
         Background = new SolidColorBrush(back);
+        TextElement.SetFontFamily(this, new FontFamily("Segoe UI Variable Display, Segoe UI"));
+        // Equal-width digits, so that a ticking clock does not jitter.
+        Typography.SetNumeralAlignment(this, FontNumeralAlignment.Tabular);
         TextElement.SetForeground(this, new SolidColorBrush(text));
 
         var scale = TextSizes.GetValueOrDefault(settings.TextSize, 1);
