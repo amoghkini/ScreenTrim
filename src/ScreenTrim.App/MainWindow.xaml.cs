@@ -18,14 +18,13 @@ public partial class MainWindow : Window
     private readonly Action<bool> _setPaused;
     private readonly Dictionary<ScreenEdge, (Slider Slider, TextBlock Value)> _sliders = [];
     private readonly Dictionary<string, RadioButton> _swatches = [];
-    private readonly Dictionary<string, RadioButton> _sizes = [];
     /// <summary>Changes not applied yet, kept per monitor so that switching displays loses nothing.</summary>
     private readonly Dictionary<string, MonitorSettings> _drafts = [];
     private readonly MonitorMap _map = new();
-    private readonly WidgetAreas _areas;
+    private readonly StripEditor _editor;
     private IReadOnlyList<MonitorDevice> _monitors = [];
     private MonitorDevice? _selected;
-    private StripWidgets _widgets = new();
+    private string _countdownDate = "";
     private StripView? _preview;
     private bool _loading;
     private string _previewKey = "";
@@ -64,15 +63,11 @@ public partial class MainWindow : Window
             swatch.Checked += OnEdited;
             Swatches.Children.Add(_swatches[name] = swatch);
         }
-        foreach (var name in StripView.TextSizes.Keys)
-        {
-            var size = new RadioButton { Style = (Style)FindResource("Segment"), Content = name, GroupName = "Size" };
-            size.Checked += OnEdited;
-            Sizes.Children.Add(_sizes[name] = size);
-        }
-
         City.LostFocus += (_, _) => { _previewCity = City.Text.Trim(); Edited(); };
-        _areas = new WidgetAreas(Areas, () => { ShowFields(); Edited(); });
+        _editor = new StripEditor(Toggles, Cities, () => { ShowFields(); Edited(); });
+        BuildTimerButtons();
+        StripTimer.Shown += ShowTimerStatus;
+        Closed += (_, _) => StripTimer.Shown -= ShowTimerStatus;
         MapHost.Children.Add(_map);
         _map.Chosen += Select;
         _map.MenuRequested += FillMenu;
@@ -149,12 +144,15 @@ public partial class MainWindow : Window
         MoveTaskbar.IsChecked = settings.MoveTaskbar;
         BlockMouse.IsChecked = settings.BlockMouse;
         _swatches.GetValueOrDefault(settings.Color, _swatches["Black"]).IsChecked = true;
-        _sizes.GetValueOrDefault(settings.TextSize, _sizes["Medium"]).IsChecked = true;
         City.Text = _previewCity = settings.City;
-        TimeZones.Text = settings.TimeZones;
-        CountdownTo.Text = settings.CountdownTo;
-        _widgets = settings.EffectiveWidgets();
-        _areas.Show(_widgets);
+        Hour12.IsChecked = StripItems.Uses12Hour(settings);
+        WeatherEffects.IsChecked = settings.WeatherEffects;
+        CountdownName.Text = settings.CountdownName;
+        var parts = settings.CountdownTo.Split(' ', 2);
+        _countdownDate = DateOnly.TryParseExact(parts[0], DateFormat, out _) ? parts[0] : "";
+        CountdownTime.Text = parts.Length > 1 ? parts[1] : "";
+        ShowCountdownDate();
+        _editor.Show(settings);
         Heading.Text = monitor.Name;
         _loading = false;
         ShowFields();
@@ -168,10 +166,12 @@ public partial class MainWindow : Window
         var margins = new MonitorMargins(Value(ScreenEdge.Left), Value(ScreenEdge.Top),
             Value(ScreenEdge.Right), Value(ScreenEdge.Bottom)).Normalized();
         var color = _swatches.First(s => s.Value.IsChecked == true).Key;
-        var size = _sizes.First(s => s.Value.IsChecked == true).Key;
+        var time = TimeOnly.TryParse(CountdownTime.Text.Trim(), out var at) && at != TimeOnly.MinValue
+            ? $" {at:HH\\:mm}" : "";
         return new MonitorSettings(margins, "Blank", MoveTaskbar.IsChecked == true, BlockMouse.IsChecked == true,
-            Enabled.IsChecked == true, color, _widgets.Copy(), size,
-            City.Text.Trim(), TimeZones.Text.Trim(), CountdownTo.Text.Trim());
+            Enabled.IsChecked == true, color, null,
+            City.Text.Trim(), _editor.Cities, _countdownDate.Length > 0 ? _countdownDate + time : "", _editor.Items,
+            Hour12.IsChecked == true, WeatherEffects.IsChecked == true, CountdownName.Text.Trim());
     }
 
     private void OnEdited(object sender, RoutedEventArgs e) => Edited();
@@ -182,8 +182,15 @@ public partial class MainWindow : Window
         if (_loading || _selected is not { } monitor) return;
         var edited = Current();
         var saved = SavedFor(monitor);
-        // Compared as JSON because the widget lists have no value equality.
-        static string Json(MonitorSettings s) => JsonSerializer.Serialize(s with { Content = "Blank", Widgets = s.EffectiveWidgets() });
+        // Compared as JSON because the lists have no value equality. Old settings are brought up to date first.
+        static string Json(MonitorSettings s) => JsonSerializer.Serialize(s with
+        {
+            Content = "Blank",
+            Widgets = null,
+            Items = StripItems.From(s).Order().ToList(),
+            Hour12 = StripItems.Uses12Hour(s),
+            TimeZones = Core.City.Format(Core.City.Parse(s.TimeZones)),
+        });
         if (Json(edited) == Json(saved)) _drafts.Remove(monitor.Id);
         else _drafts[monitor.Id] = edited;
         ShowState(edited);
@@ -208,8 +215,7 @@ public partial class MainWindow : Window
 
         ShowDiagram(monitor, settings);
         ShowPreview(monitor, settings);
-        ClickHint.Visibility = settings.BlockMouse && !margins.IsEmpty &&
-                               settings.Widgets!.All.Any(n => WidgetCatalog.Find(n)?.NeedsClicks == true)
+        ClickHint.Visibility = settings.BlockMouse && !margins.IsEmpty && _editor.NeedsClicks
             ? Visibility.Visible
             : Visibility.Collapsed;
         _map.Show(_monitors, _settings, _drafts, monitor.Id);
@@ -245,22 +251,79 @@ public partial class MainWindow : Window
     /// <summary>The strip at a readable size. Rebuilt only when what it shows changes.</summary>
     private void ShowPreview(MonitorDevice monitor, MonitorSettings settings)
     {
-        var shown = settings with { City = _previewCity, Margins = new MonitorMargins(), Enabled = true, BlockMouse = true, MoveTaskbar = true };
-        var key = monitor.Id + JsonSerializer.Serialize(shown);
+        var margins = settings.Margins;
+        var shown = settings with { City = _previewCity, Margins = new MonitorMargins(), Enabled = true, MoveTaskbar = true };
+
+        // Previewed at the shape of the first trimmed edge, or of a bottom strip before there is one.
+        var edge = new[] { ScreenEdge.Bottom, ScreenEdge.Top, ScreenEdge.Left, ScreenEdge.Right }
+            .FirstOrDefault(e => margins[e] > 0, ScreenEdge.Bottom);
+        var vertical = edge is ScreenEdge.Left or ScreenEdge.Right;
+        var thickness = StripLayout.Thickness(monitor.Bounds, edge, margins[edge] > 0 ? margins[edge] : 13);
+        var (width, height) = vertical ? (thickness, monitor.Bounds.Height) : (monitor.Bounds.Width, thickness);
+
+        var key = $"{monitor.Id}{width}x{height}{JsonSerializer.Serialize(shown)}";
         if (key == _previewKey) return;
         _previewKey = key;
         _preview?.Dispose();
-        _preview = new StripView(monitor.Id, shown, vertical: false) { Width = 1100, Height = 120, IsHitTestVisible = false };
+        _preview = new StripView(monitor.Id, shown, vertical) { Width = width, Height = height, IsHitTestVisible = false };
         Preview.Child = _preview;
     }
 
-    private void ShowFields()
+    private void ShowFields() =>
+        CountdownField.Visibility = _editor.Has("Countdown") ? Visibility.Visible : Visibility.Collapsed;
+
+    private const string DateFormat = "yyyy-MM-dd";
+
+    private void ShowCountdownDate() => CountdownDate.Content =
+        DateOnly.TryParseExact(_countdownDate, DateFormat, out var date) ? date.ToString("d MMM yyyy") : "Pick a date";
+
+    private void OnPickDate(object sender, RoutedEventArgs e)
     {
-        static Visibility When(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
-        CityField.Visibility = When(_widgets.All.Contains("Weather"));
-        ZonesField.Visibility = When(_widgets.All.Contains("World clocks"));
-        CountdownField.Visibility = When(_widgets.All.Contains("Countdown"));
+        var calendar = new System.Windows.Controls.Calendar { Foreground = Brushes.Black };
+        if (DateTime.TryParseExact(_countdownDate, DateFormat, null, System.Globalization.DateTimeStyles.None, out var date))
+            calendar.SelectedDate = calendar.DisplayDate = date;
+        var popup = new System.Windows.Controls.Primitives.Popup
+        {
+            PlacementTarget = CountdownDate,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+            StaysOpen = false,
+            Child = calendar,
+        };
+        calendar.SelectedDatesChanged += (_, _) =>
+        {
+            _countdownDate = calendar.SelectedDate?.ToString(DateFormat) ?? "";
+            popup.IsOpen = false;
+            System.Windows.Input.Mouse.Capture(null); // the calendar otherwise keeps the mouse
+            ShowCountdownDate();
+            Edited();
+        };
+        popup.IsOpen = true;
     }
+
+    /// <summary>The quick timer acts at once, without Apply: it shows on every strip.</summary>
+    private void BuildTimerButtons()
+    {
+        void Add(string label, Action action)
+        {
+            var button = new Button { Content = label, Margin = new Thickness(0, 0, 6, 6) };
+            button.Click += (_, _) => { action(); ShowTimerStatus(); };
+            TimerButtons.Children.Add(button);
+        }
+        foreach (var minutes in new[] { 1, 5, 10, 15, 25, 45, 60 })
+            Add($"{minutes} min", () => StripTimer.Start(minutes));
+        Add("+1 min", () => StripTimer.Add(1));
+        Add("Pause / resume", StripTimer.Toggle);
+        Add("Cancel", StripTimer.Cancel);
+        ShowTimerStatus();
+    }
+
+    private void ShowTimerStatus() => TimerStatus.Text = StripTimer.Current.State switch
+    {
+        TimerState.Running => "Running. It is showing on your strips.",
+        TimerState.Paused => "Paused.",
+        TimerState.Finished => "Time’s up. Cancel to clear it.",
+        _ => "Starts straight away and shows on your strips.",
+    };
 
     private void FillMenu(MonitorDevice monitor, ContextMenu menu)
     {

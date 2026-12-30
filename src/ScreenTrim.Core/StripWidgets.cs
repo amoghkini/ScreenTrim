@@ -1,6 +1,6 @@
 namespace ScreenTrim.Core;
 
-/// <summary>Widget names in the three areas of a strip. On side strips they run top, middle, bottom.</summary>
+/// <summary>The three areas earlier versions saved. Only read, to carry the widgets over.</summary>
 public sealed record StripWidgets
 {
     public List<string> Left { get; init; } = [];
@@ -8,6 +8,4 @@ public sealed record StripWidgets
     public List<string> Right { get; init; } = [];
 
     public IEnumerable<string> All => Left.Concat(Center).Concat(Right);
-
-    public StripWidgets Copy() => new() { Left = [.. Left], Center = [.. Center], Right = [.. Right] };
 }

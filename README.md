@@ -24,9 +24,12 @@ second or third screen.
 - **Windows stay out.** Maximized and snapped windows stop at the strip.
 - **Taskbar moves with it.** A taskbar on that edge is placed just before the strip.
 - **Mouse stays out.** The pointer stops at the strip, and can still cross to neighbouring screens.
-- **Widgets.** Put them on the left, centre or right of each strip, with a choice of colour and text size:
-  clock, date, world clocks, countdown, stopwatch, Pomodoro, battery, CPU, GPU, memory, disk space,
-  network speed, now playing, volume and weather ([Open-Meteo](https://open-meteo.com), no API key).
+- **Widgets.** Switch them on and the strip arranges them to fit its size: clock and date in the middle,
+  city clocks beside it, then timer, countdown, stopwatch, Pomodoro, battery, CPU, GPU, memory, disk
+  space, network speed, now playing, volume and weather ([Open-Meteo](https://open-meteo.com), no API key).
+  What does not fit takes turns.
+- **Weather sky.** Sun, stars, clouds, rain, snow, fog, lightning and wind are animated behind the strip.
+- **Quick timer.** Start one from the strip, the tray icon or the settings window.
 - **Display map.** Monitors are drawn as Windows arranges them, with their wallpapers.
 - **Light and dark.** The window follows the Windows app theme.
 - **On and off, copy.** Turn a monitor's strip off without losing its values, or copy another monitor's settings.
@@ -76,7 +79,7 @@ The published copy needs the .NET 8 Desktop Runtime on the machine that runs it.
 
 1. Click the damaged display on the map.
 2. Move the slider for the damaged edge, for example **Bottom** to 20.
-3. Add widgets and drag them into place, choose a colour, and decide whether to move the taskbar and
+3. Switch on what the strip should show, choose a colour, and decide whether to move the taskbar and
    keep the mouse out.
 4. Click **Apply**.
 

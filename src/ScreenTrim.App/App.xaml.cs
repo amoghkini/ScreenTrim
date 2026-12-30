@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using ScreenTrim.App.Widgets;
 using ScreenTrim.Core;
 using Forms = System.Windows.Forms;
 
@@ -53,6 +54,9 @@ public partial class App : Application
         DispatcherUnhandledException += (_, _) => _strips.Clear();
 
         CreateTray();
+        // Also heard when the strips are paused or the mouse cannot reach them.
+        StripTimer.Finished += () => _tray?.ShowBalloonTip(5000, "Time’s up",
+            $"Your {StripTimer.Current.Length.TotalMinutes:0} minute timer has finished.", Forms.ToolTipIcon.Info);
         ListenForExplorerRestart();
         _reapply.Tick += (_, _) => { _reapply.Stop(); Refresh(); };
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
@@ -80,6 +84,13 @@ public partial class App : Application
         menu.Items.Add(open);
         _pauseItem = new Forms.ToolStripMenuItem("Pause strips", null, (_, _) => SetPaused(!_paused));
         menu.Items.Add(_pauseItem);
+        var timer = new Forms.ToolStripMenuItem("Timer");
+        foreach (var minutes in new[] { 1, 5, 10, 15, 25, 45, 60 })
+            timer.DropDownItems.Add($"{minutes} minutes", null, (_, _) => StripTimer.Start(minutes));
+        timer.DropDownItems.Add(new Forms.ToolStripSeparator());
+        timer.DropDownItems.Add("Pause or resume", null, (_, _) => StripTimer.Toggle());
+        timer.DropDownItems.Add("Cancel", null, (_, _) => StripTimer.Cancel());
+        menu.Items.Add(timer);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => Shutdown());
 

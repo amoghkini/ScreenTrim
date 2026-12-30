@@ -1,25 +1,30 @@
 using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Controls;
+using System.Windows.Media;
 using Windows.Media.Control;
-using static ScreenTrim.App.Widgets.WidgetContext;
 
 namespace ScreenTrim.App.Widgets;
 
 internal static class MediaWidgets
 {
-    public static FrameworkElement NowPlaying(WidgetContext context)
+    public static FrameworkElement NowPlaying(WidgetContext context, Color ink)
     {
-        var title = Text(20);
-        title.MaxWidth = 420;
-        title.TextTrimming = TextTrimming.CharacterEllipsis;
-        var artist = Text(15, 0.7);
+        var card = new Card(ink, 236, "\uE8D6", "Now playing");
+        card.Value.FontSize = 17;
+        card.Value.Height = 24;
         GlobalSystemMediaTransportControlsSession? session = null;
+        bool? shownPlaying = null;
 
         // Shows what a click will do: pause while playing, otherwise play.
-        TextBlock playPause = null!;
-        void ShowState() => playPause.Text = PlayPauseIcon(
-            session?.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing);
+        void ShowButtons(bool playing)
+        {
+            if (!context.Clickable || shownPlaying == playing) return;
+            shownPlaying = playing;
+            card.Buttons.Children.Clear();
+            card.Buttons.Children.Add(Card.Button("\uE892", () => _ = session?.TrySkipPreviousAsync(), "Previous"));
+            card.Buttons.Children.Add(Card.Button(playing ? "\uE769" : "\uE768", () => _ = Toggle(), "Play or pause"));
+            card.Buttons.Children.Add(Card.Button("\uE893", () => _ = session?.TrySkipNextAsync(), "Next"));
+        }
 
         async Task Refresh()
         {
@@ -27,16 +32,16 @@ internal static class MediaWidgets
             {
                 var manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
                 session = manager.GetCurrentSession();
-                ShowState();
+                ShowButtons(session?.GetPlaybackInfo()?.PlaybackStatus ==
+                            GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing);
                 var media = session is null ? null : await session.TryGetMediaPropertiesAsync();
-                title.Text = string.IsNullOrEmpty(media?.Title) ? "Nothing playing" : media.Title;
-                artist.Text = media?.Artist ?? "";
+                if (string.IsNullOrEmpty(media?.Title)) card.Show("Nothing playing");
+                else card.Show(media.Title, media.Artist ?? "");
             }
             catch (Exception) // the player can vanish between calls, with various WinRT errors
             {
-                title.Text = "Nothing playing";
-                artist.Text = "";
-                playPause.Text = PlayPauseIcon(false);
+                card.Show("Nothing playing");
+                ShowButtons(false);
             }
         }
 
@@ -51,22 +56,15 @@ internal static class MediaWidgets
             catch (Exception) { await Refresh(); }
         }
 
-        playPause = Button(PlayPauseIcon(false), () => _ = Toggle(), "Play or pause");
+        card.Show("Nothing playing");
         // Every second, so that pausing from the player itself shows up quickly.
         context.Every(TimeSpan.FromSeconds(1), () => _ = Refresh());
-
-        return Row(
-            Button("\uE892", () => _ = session?.TrySkipPreviousAsync(), "Previous"),
-            playPause,
-            Button("\uE893", () => _ = session?.TrySkipNextAsync(), "Next"),
-            Column(title, artist));
+        return card;
     }
 
-    private static string PlayPauseIcon(bool playing) => playing ? "\uE769" : "\uE768";
-
-    public static FrameworkElement Volume(WidgetContext context)
+    public static FrameworkElement Volume(WidgetContext context, Color ink)
     {
-        var text = Text(22);
+        var card = new Card(ink, 136, "\uE767", "Volume");
         void Show()
         {
             try
@@ -74,9 +72,10 @@ internal static class MediaWidgets
                 var volume = Endpoint();
                 volume.GetMasterVolumeLevelScalar(out var level);
                 volume.GetMute(out var muted);
-                text.Text = muted ? "Muted" : $"Volume {level:P0}";
+                card.Show(muted ? "Muted" : $"{level * 100:0}%");
+                card.Level(muted ? 0 : level);
             }
-            catch (COMException) { text.Text = "No audio device"; }
+            catch (COMException) { card.Show("–", "No audio device"); }
         }
         void Change(float step)
         {
@@ -91,9 +90,14 @@ internal static class MediaWidgets
             catch (COMException) { }
             Show();
         }
+        if (context.Clickable)
+        {
+            card.Buttons.Children.Add(Card.Button("\uE738", () => Change(-0.05f), "Quieter"));
+            card.Buttons.Children.Add(Card.Button("\uE710", () => Change(0.05f), "Louder"));
+            card.Buttons.Children.Add(Card.Button("\uE74F", () => Change(0), "Mute or unmute"));
+        }
         context.Every(TimeSpan.FromSeconds(1), Show);
-        return Row(Button("\uE738", () => Change(-0.05f), "Quieter"), text,
-            Button("\uE710", () => Change(0.05f), "Louder"), Button("\uE74F", () => Change(0), "Mute or unmute"));
+        return card;
     }
 
     /// <summary>The default playback device, looked up each time so that switching devices is followed.</summary>

@@ -1,14 +1,15 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
-using System.Windows.Controls;
-using static ScreenTrim.App.Widgets.WidgetContext;
+using System.Windows.Documents;
+using System.Windows.Media;
+using ScreenTrim.Core;
 
 namespace ScreenTrim.App.Widgets;
 
 internal static class TimeWidgets
 {
-    // Kept outside the widgets so that applying settings does not reset a running timer.
+    // Kept outside the widgets so that applying settings does not reset a running stopwatch.
     private static readonly Dictionary<string, Stopwatch> Stopwatches = [];
     private static readonly Dictionary<string, Pomodoro> Pomodoros = [];
 
@@ -19,74 +20,98 @@ internal static class TimeWidgets
         public TimeSpan Length => TimeSpan.FromMinutes(Resting ? 5 : 25);
     }
 
-    public static FrameworkElement Clock(WidgetContext context) => Timed(context, 44, now => now.ToString("HH:mm:ss"));
-
-    public static FrameworkElement Clock12(WidgetContext context) => Timed(context, 44, now => now.ToString("h:mm tt"));
-
-    public static FrameworkElement Date(WidgetContext context) => Timed(context, 24, now => now.ToString("dddd, d MMMM"));
-
-    private static FrameworkElement Timed(WidgetContext context, double size, Func<DateTime, string> format)
+    /// <summary>The large clock in the middle, with the date below it.</summary>
+    public static FrameworkElement Clock(WidgetContext context, Color ink)
     {
-        var text = Text(size);
-        context.EverySecond(() => text.Text = format(DateTime.Now));
-        return text;
+        var twelve = StripItems.Uses12Hour(context.Settings);
+        var card = new Card(ink, twelve ? 290 : 260) { Background = Brushes.Transparent, BorderBrush = Brushes.Transparent };
+        card.Value.FontSize = 58;
+        card.Value.Margin = new Thickness(0, -6, 0, -6);
+        card.Detail.FontSize = 15;
+        card.Detail.Opacity = 0.75;
+        context.EverySecond(() =>
+        {
+            var now = DateTime.Now;
+            card.Show(now.ToString(twelve ? "h:mm" : "HH:mm"), now.ToString("dddd, d MMMM"));
+            card.Value.Inlines.Add(new Run(twelve ? $":{now:ss} {now.ToString("tt", CultureInfo.InvariantCulture)}" : $":{now:ss}")
+            {
+                FontSize = 24,
+                Foreground = Card.Accent,
+            });
+        });
+        return card;
     }
 
-    public static FrameworkElement WorldClocks(WidgetContext context)
+    /// <summary>One card for each city: name, time, then the day and how far ahead or behind it is.</summary>
+    public static IEnumerable<FrameworkElement> CityClocks(WidgetContext context, Color ink)
     {
-        var zones = new List<TimeZoneInfo>();
-        foreach (var id in context.Settings.TimeZones.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-            if (TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone)) zones.Add(zone);
-
-        var text = Text(20);
-        context.EverySecond(() => text.Text = zones.Count == 0
-            ? "World clocks: add time zones in settings"
-            : string.Join("    ", zones.Select(z =>
-                $"{z.Id.Split('/').Last().Replace('_', ' ')} {TimeZoneInfo.ConvertTime(DateTime.UtcNow, z):HH:mm}")));
-        return text;
+        var twelve = StripItems.Uses12Hour(context.Settings);
+        foreach (var city in City.Parse(context.Settings.TimeZones))
+        {
+            if (!TimeZoneInfo.TryFindSystemTimeZoneById(city.Zone, out var zone)) continue;
+            var card = new Card(ink, 140, caption: city.Name);
+            context.EverySecond(() =>
+            {
+                var now = DateTime.UtcNow;
+                var there = TimeZoneInfo.ConvertTimeFromUtc(now, zone);
+                var apart = zone.GetUtcOffset(now) - TimeZoneInfo.Local.GetUtcOffset(now);
+                var difference = apart == TimeSpan.Zero ? "same time"
+                    : $"{(apart < TimeSpan.Zero ? "−" : "+")}{apart.Duration():h\\:mm}";
+                // A sun or moon tells at a glance whether it is a reasonable hour to call.
+                var daylight = there.Hour is >= 6 and < 18 ? "☀" : "☾";
+                card.Show(there.ToString(twelve ? "h:mm tt" : "HH:mm", CultureInfo.InvariantCulture),
+                    $"{daylight} {there:ddd d} · {difference}");
+                card.Detail.FontSize = 11;
+            });
+            yield return card;
+        }
     }
 
-    public static FrameworkElement Countdown(WidgetContext context)
+    public static FrameworkElement Countdown(WidgetContext context, Color ink)
     {
+        var name = context.Settings.CountdownName;
+        var card = new Card(ink, 168, "\uE7C1", name.Length > 0 ? name : "Countdown");
         var valid = DateTime.TryParseExact(context.Settings.CountdownTo, ["yyyy-MM-dd HH:mm", "yyyy-MM-dd"],
             CultureInfo.InvariantCulture, DateTimeStyles.None, out var target);
-        var text = Text();
         context.EverySecond(() =>
         {
             var left = target - DateTime.Now;
-            text.Text = !valid ? "Countdown: set a date in settings"
-                : left <= TimeSpan.Zero ? "Countdown finished"
-                : $"{left.Days}d {left.Hours:00}h {left.Minutes:00}m {left.Seconds:00}s";
+            if (!valid) card.Show("–", "Pick a date in settings");
+            else if (left <= TimeSpan.Zero) card.Show("Today!", $"{target:d MMM yyyy}");
+            else if (left.TotalDays >= 1) card.Show($"{left.Days}d {left.Hours}h", $"{left.Minutes:00}m {left.Seconds:00}s · {target:d MMM}");
+            else card.Show($"{left:hh\\:mm\\:ss}", $"until {target:HH:mm}");
         });
-        return text;
+        return card;
     }
 
-    public static FrameworkElement StopwatchWidget(WidgetContext context)
+    public static FrameworkElement StopwatchWidget(WidgetContext context, Color ink)
     {
         if (!Stopwatches.TryGetValue(context.MonitorId, out var watch))
             Stopwatches[context.MonitorId] = watch = new Stopwatch();
 
-        var text = Text(32);
-        TextBlock start = null!;
+        var card = new Card(ink, 150, "\uE916", "Stopwatch");
+        string? shownState = null;
         void Show()
         {
-            text.Text = watch.Elapsed.ToString(@"hh\:mm\:ss");
-            start.Text = watch.IsRunning ? "\uE769" : "\uE768";
+            card.Show(watch.Elapsed.ToString(@"hh\:mm\:ss"));
+            var state = watch.IsRunning ? "\uE769" : "\uE768";
+            if (!context.Clickable || state == shownState) return;
+            shownState = state;
+            card.Buttons.Children.Clear();
+            card.Buttons.Children.Add(Card.Button(state, () => { if (watch.IsRunning) watch.Stop(); else watch.Start(); Show(); }, "Start or pause"));
+            card.Buttons.Children.Add(Card.Button("\uE72C", () => { watch.Reset(); Show(); }, "Reset"));
         }
-        start = Button("\uE768", () => { if (watch.IsRunning) watch.Stop(); else watch.Start(); Show(); }, "Start or pause");
         context.Every(TimeSpan.FromMilliseconds(250), Show);
-        return Row(text,
-            start,
-            Button("\uE72C", () => { watch.Reset(); Show(); }, "Reset"));
+        return card;
     }
 
-    public static FrameworkElement PomodoroWidget(WidgetContext context)
+    public static FrameworkElement PomodoroWidget(WidgetContext context, Color ink)
     {
         if (!Pomodoros.TryGetValue(context.MonitorId, out var timer))
             Pomodoros[context.MonitorId] = timer = new Pomodoro();
 
-        var text = Text(28);
-        TextBlock start = null!;
+        var card = new Card(ink, 150, "\uEA8F", "Focus");
+        string? shownState = null;
         void Show()
         {
             var left = timer.Length - timer.Elapsed.Elapsed;
@@ -97,13 +122,68 @@ internal static class TimeWidgets
                 left = timer.Length;
                 System.Media.SystemSounds.Asterisk.Play();
             }
-            text.Text = $"{(timer.Resting ? "Break" : "Focus")} {left:mm\\:ss}";
-            start.Text = timer.Elapsed.IsRunning ? "\uE769" : "\uE768";
+            card.Caption = timer.Resting ? "Break" : "Focus";
+            card.Show(left.ToString(@"mm\:ss"));
+            card.Level(1 - left / timer.Length);
+            var state = timer.Elapsed.IsRunning ? "\uE769" : "\uE768";
+            if (!context.Clickable || state == shownState) return;
+            shownState = state;
+            card.Buttons.Children.Clear();
+            card.Buttons.Children.Add(Card.Button(state, () => { if (timer.Elapsed.IsRunning) timer.Elapsed.Stop(); else timer.Elapsed.Start(); Show(); }, "Start or pause"));
+            card.Buttons.Children.Add(Card.Button("\uE72C", () => { timer.Elapsed.Reset(); timer.Resting = false; Show(); }, "Reset"));
         }
-        start = Button("\uE768", () => { if (timer.Elapsed.IsRunning) timer.Elapsed.Stop(); else timer.Elapsed.Start(); Show(); }, "Start or pause");
         context.Every(TimeSpan.FromMilliseconds(250), Show);
-        return Row(text,
-            start,
-            Button("\uE72C", () => { timer.Elapsed.Reset(); timer.Resting = false; Show(); }, "Reset"));
+        return card;
+    }
+
+    /// <summary>The shared quick timer: preset buttons while idle, the time left while it runs.</summary>
+    public static FrameworkElement Timer(WidgetContext context, Color ink)
+    {
+        var card = new Card(ink, 176, "\uE823", "Timer");
+        TimerState? shown = null;
+        void Show()
+        {
+            var timer = StripTimer.Current;
+            var left = timer.Left(DateTime.UtcNow);
+            var finished = timer.State == TimerState.Finished;
+            card.Caption = timer.State == TimerState.Paused ? "Paused" : "Timer";
+            switch (timer.State)
+            {
+                case TimerState.Idle:
+                    card.Show(context.Clickable ? "" : "–", context.Clickable ? "Minutes" : "Start from the tray icon");
+                    card.NoLevel();
+                    break;
+                case TimerState.Finished:
+                    card.Show("Time’s up");
+                    card.Level(1);
+                    break;
+                default:
+                    // Rounded up, so that a new 5 minute timer reads 05:00.
+                    var whole = TimeSpan.FromSeconds(Math.Ceiling(left.TotalSeconds));
+                    card.Show(whole.ToString(whole.TotalHours >= 1 ? @"h\:mm\:ss" : @"mm\:ss"));
+                    card.Level(1 - left / timer.Length);
+                    break;
+            }
+            card.Value.Visibility = card.Value.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            card.Value.Foreground = finished && DateTime.Now.Millisecond < 500 ? Card.Accent : new SolidColorBrush(ink);
+
+            if (!context.Clickable || shown == timer.State) return;
+            shown = timer.State;
+            card.Buttons.Children.Clear();
+            void Add(string label, Action action, string tip) =>
+                card.Buttons.Children.Add(Card.Button(label, () => { action(); shown = null; Show(); }, tip));
+            if (timer.State == TimerState.Idle)
+                foreach (var minutes in new[] { 1, 5, 10, 25 })
+                    Add($"{minutes}", () => StripTimer.Start(minutes), $"Start a {minutes} minute timer");
+            else if (finished) Add("\uE711", StripTimer.Cancel, "Dismiss");
+            else
+            {
+                Add(timer.State == TimerState.Paused ? "\uE768" : "\uE769", StripTimer.Toggle, "Pause or resume");
+                Add("+1", () => StripTimer.Add(1), "One more minute");
+                Add("\uE711", StripTimer.Cancel, "Cancel");
+            }
+        }
+        context.Every(TimeSpan.FromMilliseconds(250), Show);
+        return card;
     }
 }

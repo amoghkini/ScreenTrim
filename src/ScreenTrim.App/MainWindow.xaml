@@ -125,48 +125,49 @@
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource Section}" Text="On the strip" />
                                     <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,12"
-                                               Text="Drag widgets between areas. On side strips the areas are top, middle and bottom." />
+                                               Text="Switch things on. The strip arranges them itself: clock in the middle, the rest around it." />
                                     <Border CornerRadius="8" BorderBrush="{DynamicResource LineStrong}" BorderThickness="1"
                                             Padding="3" Background="#000000">
-                                        <Viewbox x:Name="Preview" Stretch="Uniform" />
+                                        <Viewbox x:Name="Preview" Stretch="Uniform" MaxHeight="360" />
                                     </Border>
 
-                                    <UniformGrid x:Name="Areas" Columns="3" Margin="-5,12,-5,0" />
+                                    <StackPanel x:Name="Toggles" Margin="0,12,0,0" />
 
-                                    <Border x:Name="ClickHint" CornerRadius="8" Padding="12,8" Margin="0,12,0,0"
+                                    <Border x:Name="ClickHint" CornerRadius="8" Padding="12,8" Margin="0,8,0,0"
                                             Background="{DynamicResource TrimSoft}">
                                         <TextBlock TextWrapping="Wrap"
-                                                   Text="Some of these widgets have buttons. Turn off “Keep the mouse out of the strip” to click them." />
+                                                   Text="To use buttons on the strip (timer, music, volume), turn off “Keep the mouse out of the strip”." />
                                     </Border>
 
-                                    <WrapPanel Margin="0,16,0,0">
-                                        <StackPanel Margin="0,0,32,0">
-                                            <TextBlock Style="{StaticResource Hint}" Text="Colour" Margin="0,0,0,6" />
-                                            <StackPanel x:Name="Swatches" Orientation="Horizontal" />
-                                        </StackPanel>
-                                        <StackPanel>
-                                            <TextBlock Style="{StaticResource Hint}" Text="Text size" Margin="0,0,0,6" />
-                                            <Border CornerRadius="8" Padding="3" Background="{DynamicResource SurfaceAlt}">
-                                                <StackPanel x:Name="Sizes" Orientation="Horizontal" />
-                                            </Border>
-                                        </StackPanel>
-                                    </WrapPanel>
+                                    <Border Height="1" Background="{DynamicResource Line}" Margin="0,16,0,14" />
+                                    <TextBlock Style="{StaticResource Section}" Text="Quick timer" />
+                                    <TextBlock x:Name="TimerStatus" Style="{StaticResource Hint}" Margin="0,2,0,8" />
+                                    <WrapPanel x:Name="TimerButtons" />
 
-                                    <!-- Each field appears only while its widget is on the strip. -->
-                                    <StackPanel x:Name="CityField" Margin="0,14,0,0">
-                                        <TextBlock Style="{StaticResource Hint}" Text="City for weather" Margin="0,0,0,4" />
-                                        <TextBox x:Name="City" TextChanged="OnEdited" />
+                                    <Border Height="1" Background="{DynamicResource Line}" Margin="0,12,0,14" />
+                                    <CheckBox x:Name="Hour12" HorizontalAlignment="Left" Content="12-hour clock" Click="OnEdited" />
+
+                                    <TextBlock Style="{StaticResource Hint}" Text="City clocks" Margin="0,14,0,6" />
+                                    <WrapPanel x:Name="Cities" />
+
+                                    <TextBlock Style="{StaticResource Hint}" Text="Your city, for weather" Margin="0,10,0,4" />
+                                    <TextBox x:Name="City" TextChanged="OnEdited" MaxWidth="320" HorizontalAlignment="Left" Width="320" />
+                                    <CheckBox x:Name="WeatherEffects" HorizontalAlignment="Left" Margin="0,10,0,0"
+                                              Content="Animate the weather behind the strip" Click="OnEdited" />
+
+                                    <!-- Only while the countdown is on the strip. -->
+                                    <StackPanel x:Name="CountdownField" Margin="0,16,0,0">
+                                        <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,4" Text="Countdown: name, date and time" />
+                                        <WrapPanel>
+                                            <TextBox x:Name="CountdownName" Width="180" Margin="0,0,8,0" TextChanged="OnEdited" />
+                                            <Button x:Name="CountdownDate" Width="150" Margin="0,0,8,0" Click="OnPickDate" />
+                                            <TextBox x:Name="CountdownTime" Width="70" TextChanged="OnEdited"
+                                                     ToolTip="24-hour time, such as 18:30. Empty means midnight." />
+                                        </WrapPanel>
                                     </StackPanel>
-                                    <StackPanel x:Name="ZonesField" Margin="0,14,0,0">
-                                        <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,4"
-                                                   Text="World clock time zones, separated by commas (for example Europe/London, Asia/Kolkata)" />
-                                        <TextBox x:Name="TimeZones" TextChanged="OnEdited" />
-                                    </StackPanel>
-                                    <StackPanel x:Name="CountdownField" Margin="0,14,0,0">
-                                        <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,4"
-                                                   Text="Count down to (yyyy-MM-dd or yyyy-MM-dd HH:mm)" />
-                                        <TextBox x:Name="CountdownTo" TextChanged="OnEdited" />
-                                    </StackPanel>
+
+                                    <TextBlock Style="{StaticResource Hint}" Text="Colour" Margin="0,16,0,6" />
+                                    <StackPanel x:Name="Swatches" Orientation="Horizontal" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -222,7 +223,7 @@
                             <StackPanel>
                                 <TextBlock Style="{StaticResource Section}" Text="Widgets" Margin="0,0,0,6" />
                                 <TextBlock TextWrapping="Wrap" LineHeight="22"
-                                           Text="Add widgets to an area, then drag them to arrange them, or right-click one. Play, volume and timer buttons only work while “Keep the mouse out of the strip” is off." />
+                                           Text="Switch items on and the strip arranges them. Start a quick timer here or from the tray icon. Buttons on the strip only work while “Keep the mouse out of the strip” is off." />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}" Margin="0,12,0,0">

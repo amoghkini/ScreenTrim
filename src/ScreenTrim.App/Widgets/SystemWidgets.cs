@@ -3,8 +3,8 @@ using System.IO;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Media;
 using Forms = System.Windows.Forms;
-using static ScreenTrim.App.Widgets.WidgetContext;
 
 namespace ScreenTrim.App.Widgets;
 
@@ -26,56 +26,66 @@ internal static class SystemWidgets
 
     private const double Gb = 1024 * 1024 * 1024;
 
-    private static FrameworkElement Every(WidgetContext context, string icon, int seconds, Func<string> read)
+    private static FrameworkElement Every(WidgetContext context, Color ink, string icon, string caption, int seconds,
+        Action<Card> read)
     {
-        var text = Text(22);
-        context.Every(TimeSpan.FromSeconds(seconds), () => text.Text = read());
-        return Labelled(icon, text);
+        var card = new Card(ink, 128, icon, caption);
+        context.Every(TimeSpan.FromSeconds(seconds), () => read(card));
+        return card;
     }
 
-    public static FrameworkElement Battery(WidgetContext context) => Every(context, "\uE83F", 5, () =>
+    public static FrameworkElement Battery(WidgetContext context, Color ink) => Every(context, ink, "\uE83F", "Battery", 5, card =>
     {
         var power = Forms.SystemInformation.PowerStatus;
-        if (power.BatteryChargeStatus.HasFlag(Forms.BatteryChargeStatus.NoSystemBattery)) return "No battery";
-        var plugged = power.PowerLineStatus == Forms.PowerLineStatus.Online ? " ⚡" : "";
-        return $"Battery {power.BatteryLifePercent:P0}{plugged}";
+        if (power.BatteryChargeStatus.HasFlag(Forms.BatteryChargeStatus.NoSystemBattery))
+        {
+            card.Show("–", "No battery");
+            return;
+        }
+        var plugged = power.PowerLineStatus == Forms.PowerLineStatus.Online;
+        card.Show($"{power.BatteryLifePercent * 100:0}%", plugged ? "⚡ Plugged in" : "On battery");
+        card.Level(power.BatteryLifePercent);
     });
 
-    public static FrameworkElement Cpu(WidgetContext context)
+    public static FrameworkElement Cpu(WidgetContext context, Color ink)
     {
         long lastIdle = 0, lastTotal = 0;
-        return Every(context, "\uE950", 2, () =>
+        return Every(context, ink, "\uE950", "CPU", 2, card =>
         {
-            if (!GetSystemTimes(out var idle, out var kernel, out var user)) return "CPU –";
+            if (!GetSystemTimes(out var idle, out var kernel, out var user)) { card.Show("–"); return; }
             var total = kernel + user; // kernel time includes idle time
             var used = total > lastTotal && lastTotal > 0 ? 1 - (double)(idle - lastIdle) / (total - lastTotal) : 0;
             (lastIdle, lastTotal) = (idle, total);
-            return $"CPU {Math.Clamp(used, 0, 1):P0}";
+            card.Show($"{Math.Clamp(used, 0, 1) * 100:0}%");
+            card.Level(used);
         });
     }
 
-    public static FrameworkElement Memory(WidgetContext context) => Every(context, "\uE964", 3, () =>
+    public static FrameworkElement Memory(WidgetContext context, Color ink) => Every(context, ink, "\uE964", "Memory", 3, card =>
     {
         var status = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
-        if (!GlobalMemoryStatusEx(ref status)) return "Memory –";
-        return $"Memory {(status.TotalPhysical - status.AvailablePhysical) / Gb:0.0} / {status.TotalPhysical / Gb:0.0} GB";
+        if (!GlobalMemoryStatusEx(ref status)) { card.Show("–"); return; }
+        var used = status.TotalPhysical - status.AvailablePhysical;
+        card.Show($"{used * 100.0 / status.TotalPhysical:0}%", $"{used / Gb:0.0} of {status.TotalPhysical / Gb:0.0} GB");
+        card.Level((double)used / status.TotalPhysical);
     });
 
-    public static FrameworkElement Disk(WidgetContext context) => Every(context, "\uEDA2", 30, () =>
+    public static FrameworkElement Disk(WidgetContext context, Color ink) => Every(context, ink, "\uEDA2", "Disk", 30, card =>
     {
         try
         {
             var drive = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)!);
-            return $"{drive.Name.TrimEnd('\\')} {drive.AvailableFreeSpace / Gb:0} GB free";
+            card.Show($"{drive.AvailableFreeSpace / Gb:0} GB", $"free on {drive.Name.TrimEnd('\\')}");
+            card.Level(1 - (double)drive.AvailableFreeSpace / drive.TotalSize);
         }
-        catch (IOException) { return "Disk –"; }
+        catch (IOException) { card.Show("–"); }
     });
 
-    public static FrameworkElement Network(WidgetContext context)
+    public static FrameworkElement Network(WidgetContext context, Color ink)
     {
         long lastDown = 0, lastUp = 0;
         var clock = new Stopwatch();
-        return Every(context, "\uE968", 2, () =>
+        return Every(context, ink, "\uE968", "Network", 2, card =>
         {
             long down = 0, up = 0;
             foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
@@ -94,19 +104,21 @@ internal static class SystemWidgets
             var upRate = first ? 0 : Math.Max(0, up - lastUp) / seconds;
             (lastDown, lastUp) = (down, up);
             clock.Restart();
-            return $"↓ {Rate(downRate)}  ↑ {Rate(upRate)}";
+            card.Show($"↓ {Rate(downRate)}", $"↑ {Rate(upRate)}");
+            card.Value.FontSize = 21;
+            card.Value.Padding = new Thickness(0, 5, 0, 0);
         });
 
         static string Rate(double bytes) =>
             bytes >= 1024 * 1024 ? $"{bytes / (1024 * 1024):0.0} MB/s" : $"{bytes / 1024:0} KB/s";
     }
 
-    public static FrameworkElement Gpu(WidgetContext context)
+    public static FrameworkElement Gpu(WidgetContext context, Color ink)
     {
         var last = new Dictionary<string, CounterSample>();
         var reading = false;
-        var text = Text(22);
-        text.Text = "GPU –";
+        var card = new Card(ink, 128, "\uE7F4", "GPU");
+        card.Show("–");
         context.Every(TimeSpan.FromSeconds(3), async () =>
         {
             if (reading) return;
@@ -115,16 +127,20 @@ internal static class SystemWidgets
             {
                 // Reading these counters is slow, so it runs off the UI thread.
                 var percent = await Task.Run(() => ReadGpu(last));
-                if (percent is { } value) text.Text = $"GPU {Math.Min(value, 100):0}%";
+                if (percent is { } value)
+                {
+                    card.Show($"{Math.Min(value, 100):0}%");
+                    card.Level(value / 100);
+                }
             }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
                                            or UnauthorizedAccessException)
             {
-                text.Text = "GPU –";
+                card.Show("–");
             }
             finally { reading = false; }
         });
-        return Labelled("\uE7F4", text);
+        return card;
     }
 
     /// <summary>3D engine use of the busiest graphics card. Null on the first call.</summary>
