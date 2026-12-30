@@ -268,6 +268,8 @@ public partial class MainWindow : Window
         menu.IsOpen = true;
     }
 
+    private void OnExitApp(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
+
     private void OnHelp(object sender, RoutedEventArgs e)
     {
         MapPage.Visibility = DetailPage.Visibility = Visibility.Collapsed;

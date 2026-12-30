@@ -46,6 +46,8 @@
                         <ContextMenu FontSize="13">
                             <MenuItem Header="Help" Click="OnHelp" />
                             <MenuItem x:Name="UpdateItem" Click="OnUpdate" />
+                            <Separator />
+                            <MenuItem Header="Exit ScreenTrim" Click="OnExitApp" />
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
@@ -155,7 +157,7 @@
                             <LineBreak />
                             <Bold>More</Bold><LineBreak />
                             Right-click a display to copy settings or turn its strip on or off. Closing the window keeps
-                            ScreenTrim in the system tray; choose Exit there to quit. If the mouse misbehaves, choose
+                            ScreenTrim in the system tray; to quit, choose Exit from the ⋯ menu or the tray icon. If the mouse misbehaves, choose
                             Pause strips from the tray icon.<LineBreak />
                             <LineBreak />
                             Weather data by Open-Meteo.com.<LineBreak />

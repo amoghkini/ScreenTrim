@@ -81,7 +81,8 @@ The published copy needs the .NET 8 Desktop Runtime on the machine that runs it.
 Right-click a display to copy settings from another one, or to turn its strip on or off.
 **Clear this display** forgets its settings. Closing the window leaves ScreenTrim running in the
 tray. Double-click the tray icon to reopen it, or right-click for **Settings**, **Pause strips**
-and **Exit**.
+and **Exit**. You can also quit from the **⋯** menu in the window, which holds **Help** and
+**Check for updates** too.
 
 Two opposite edges can take at most 60% together, so a screen always stays usable.
 
