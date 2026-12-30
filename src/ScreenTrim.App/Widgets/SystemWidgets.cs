@@ -29,7 +29,7 @@ internal static class SystemWidgets
     private static FrameworkElement Every(WidgetContext context, Color ink, string icon, string caption, int seconds,
         Action<Card> read)
     {
-        var card = new Card(ink, 128, icon, caption);
+        var card = context.NewCard(ink, 128, icon, caption);
         context.Every(TimeSpan.FromSeconds(seconds), () => read(card));
         return card;
     }
@@ -105,7 +105,7 @@ internal static class SystemWidgets
             (lastDown, lastUp) = (down, up);
             clock.Restart();
             card.Show($"↓ {Rate(downRate)}", $"↑ {Rate(upRate)}");
-            card.Value.FontSize = 21;
+            card.Value.FontSize = context.Settings.ClearText ? 25 : 21;
             card.Value.Padding = new Thickness(0, 5, 0, 0);
         });
 
@@ -117,7 +117,7 @@ internal static class SystemWidgets
     {
         var last = new Dictionary<string, CounterSample>();
         var reading = false;
-        var card = new Card(ink, 128, "\uE7F4", "GPU");
+        var card = context.NewCard(ink, 128, "\uE7F4", "GPU");
         card.Show("–");
         context.Every(TimeSpan.FromSeconds(3), async () =>
         {

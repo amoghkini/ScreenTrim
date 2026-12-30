@@ -21,6 +21,8 @@ public partial class MainWindow : Window
     /// <summary>Changes not applied yet, kept per monitor so that switching displays loses nothing.</summary>
     private readonly Dictionary<string, MonitorSettings> _drafts = [];
     private readonly MonitorMap _map = new();
+    private readonly ZoneBar _zones = new();
+    private readonly System.Windows.Threading.DispatcherTimer _testTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly StripEditor _editor;
     private IReadOnlyList<MonitorDevice> _monitors = [];
     private MonitorDevice? _selected;
@@ -55,7 +57,7 @@ public partial class MainWindow : Window
             var swatch = new RadioButton
             {
                 Style = (Style)FindResource("Swatch"),
-                Background = new SolidColorBrush(colors.Back),
+                Background = StripView.BackgroundFor(name),
                 GroupName = "Colour",
                 ToolTip = name,
             };
@@ -66,6 +68,11 @@ public partial class MainWindow : Window
         City.LostFocus += (_, _) => { _previewCity = City.Text.Trim(); Edited(); };
         _editor = new StripEditor(Toggles, Cities, () => { ShowFields(); Edited(); });
         BuildTimerButtons();
+        ZoneHost.Content = _zones;
+        _zones.Changed += Edited;
+        _testTimer.Tick += (_, _) => StepTest(1);
+        ShowTest();
+        Closed += (_, _) => { _testTimer.Stop(); StripGuide.Test(null); StripGuide.StopMarking(); };
         StripTimer.Shown += ShowTimerStatus;
         Closed += (_, _) => StripTimer.Shown -= ShowTimerStatus;
         MapHost.Children.Add(_map);
@@ -147,6 +154,9 @@ public partial class MainWindow : Window
         City.Text = _previewCity = settings.City;
         Hour12.IsChecked = StripItems.Uses12Hour(settings);
         WeatherEffects.IsChecked = settings.WeatherEffects;
+        ClearText.IsChecked = settings.ClearText;
+        _zones.MonitorId = monitor.Id;
+        _zones.Show(settings.BadZones);
         CountdownName.Text = settings.CountdownName;
         var parts = settings.CountdownTo.Split(' ', 2);
         _countdownDate = DateOnly.TryParseExact(parts[0], DateFormat, out _) ? parts[0] : "";
@@ -171,7 +181,8 @@ public partial class MainWindow : Window
         return new MonitorSettings(margins, "Blank", MoveTaskbar.IsChecked == true, BlockMouse.IsChecked == true,
             Enabled.IsChecked == true, color, null,
             City.Text.Trim(), _editor.Cities, _countdownDate.Length > 0 ? _countdownDate + time : "", _editor.Items,
-            Hour12.IsChecked == true, WeatherEffects.IsChecked == true, CountdownName.Text.Trim());
+            Hour12.IsChecked == true, WeatherEffects.IsChecked == true, CountdownName.Text.Trim(), ClearText.IsChecked == true,
+            _zones.Zones.Count > 0 ? [.. _zones.Zones] : null);
     }
 
     private void OnEdited(object sender, RoutedEventArgs e) => Edited();
@@ -265,7 +276,7 @@ public partial class MainWindow : Window
         if (key == _previewKey) return;
         _previewKey = key;
         _preview?.Dispose();
-        _preview = new StripView(monitor.Id, shown, vertical) { Width = width, Height = height, IsHitTestVisible = false };
+        _preview = new StripView(monitor.Id, shown, vertical, preview: true) { Width = width, Height = height, IsHitTestVisible = false };
         Preview.Child = _preview;
     }
 
@@ -298,6 +309,62 @@ public partial class MainWindow : Window
             Edited();
         };
         popup.IsOpen = true;
+    }
+
+    // ---- Line test: each background in turn on the real strips. ----
+
+    private static readonly List<string> Backgrounds = [.. StripView.Colors.Keys];
+    private int _testing;
+
+    private void OnTest(object sender, RoutedEventArgs e)
+    {
+        if (StripGuide.Testing is not null) { StopTest(); return; }
+        _testing = 0;
+        StripGuide.Test(Backgrounds[0]);
+        _testTimer.Start();
+        ShowTest();
+    }
+
+    private void OnTestPrevious(object sender, RoutedEventArgs e) => StepByHand(-1);
+
+    private void OnTestNext(object sender, RoutedEventArgs e) => StepByHand(1);
+
+    // Stepping by hand stops the automatic turns.
+    private void StepByHand(int by)
+    {
+        _testTimer.Stop();
+        StepTest(by);
+    }
+
+    private void StepTest(int by)
+    {
+        _testing = (_testing + by + Backgrounds.Count) % Backgrounds.Count;
+        StripGuide.Test(Backgrounds[_testing]);
+        ShowTest();
+    }
+
+    private void OnTestUse(object sender, RoutedEventArgs e)
+    {
+        var chosen = Backgrounds[_testing];
+        StopTest();
+        _swatches[chosen].IsChecked = true;
+        TestStatus.Text = $"{chosen} picked. Click Apply to keep it.";
+    }
+
+    private void StopTest()
+    {
+        _testTimer.Stop();
+        StripGuide.Test(null);
+        ShowTest();
+    }
+
+    private void ShowTest()
+    {
+        var on = StripGuide.Testing is not null;
+        TestButton.Content = on ? "Stop test" : "Start line test";
+        TestPrevious.Visibility = TestNext.Visibility = TestUse.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        TestStatus.Text = on ? $"On your strips now: {StripGuide.Testing} ({_testing + 1} of {Backgrounds.Count})"
+            : "Needs a strip that is applied and on.";
     }
 
     /// <summary>The quick timer acts at once, without Apply: it shows on every strip.</summary>

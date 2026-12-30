@@ -8,7 +8,7 @@ internal static class WeatherWidget
     public static FrameworkElement Create(WidgetContext context, Color ink)
     {
         var city = context.Settings.City.Trim();
-        var card = new Card(ink, 184, "\uE706", city.Length > 0 ? city : "Weather");
+        var card = context.NewCard(ink, 184, "\uE706", city.Length > 0 ? city : "Weather");
         if (city.Length == 0)
         {
             card.Show("–", "Enter a city in settings");

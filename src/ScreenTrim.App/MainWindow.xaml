@@ -166,8 +166,28 @@
                                         </WrapPanel>
                                     </StackPanel>
 
-                                    <TextBlock Style="{StaticResource Hint}" Text="Colour" Margin="0,16,0,6" />
-                                    <StackPanel x:Name="Swatches" Orientation="Horizontal" />
+                                    <TextBlock Style="{StaticResource Hint}" Text="Background" Margin="0,16,0,6" />
+                                    <WrapPanel x:Name="Swatches" />
+
+                                    <Border Height="1" Background="{DynamicResource Line}" Margin="0,16,0,14" />
+                                    <TextBlock Style="{StaticResource Section}" Text="Damaged screen" Margin="0,0,0,10" />
+                                    <CheckBox x:Name="ClearText" HorizontalAlignment="Left" Click="OnEdited"
+                                              Content="Clear text: bigger, bolder, less on each card" />
+
+                                    <TextBlock Style="{StaticResource Hint}" Margin="0,14,0,6"
+                                               Text="Line test: tries each background on your strips. Pick the one where the lines show least." />
+                                    <WrapPanel>
+                                        <Button x:Name="TestButton" Content="Start line test" Margin="0,0,6,6" Click="OnTest" />
+                                        <Button x:Name="TestPrevious" Content="Previous" Margin="0,0,6,6" Click="OnTestPrevious" />
+                                        <Button x:Name="TestNext" Content="Next" Margin="0,0,6,6" Click="OnTestNext" />
+                                        <Button x:Name="TestUse" Style="{StaticResource Primary}" Content="Use this one"
+                                                Margin="0,0,6,6" Click="OnTestUse" />
+                                    </WrapPanel>
+                                    <TextBlock x:Name="TestStatus" Style="{StaticResource Hint}" />
+
+                                    <TextBlock Style="{StaticResource Hint}" Margin="0,14,0,6"
+                                               Text="Bad spots: drag along the bar to mark one, click a mark to remove it. A green line on your strip shows where you are. No card is placed on a mark. The bar runs left to right (top to bottom on side strips)." />
+                                    <ContentControl x:Name="ZoneHost" Focusable="False" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>

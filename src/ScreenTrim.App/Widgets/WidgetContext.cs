@@ -13,6 +13,14 @@ internal sealed class WidgetContext(string monitorId, MonitorSettings settings) 
     /// <summary>Buttons are pointless while the mouse is kept out of the strip.</summary>
     public bool Clickable => !Settings.BlockMouse;
 
+    /// <summary>A card in the look this strip asks for.</summary>
+    public Card NewCard(System.Windows.Media.Color ink, double width, string icon = "", string caption = "")
+    {
+        var card = new Card(ink, width, icon, caption);
+        if (Settings.ClearText) card.MakeClear(StripView.Colors.GetValueOrDefault(Settings.Color, StripView.Colors["Black"]).Back, ink);
+        return card;
+    }
+
     /// <summary>Runs now, then repeatedly.</summary>
     public void Every(TimeSpan interval, Action tick)
     {

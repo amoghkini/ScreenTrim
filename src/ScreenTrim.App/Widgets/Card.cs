@@ -20,6 +20,9 @@ internal sealed class Card : Border
     private readonly Grid _bar = new() { Height = 3, Width = 64, Margin = new Thickness(0, 5, 0, 0), Visibility = Visibility.Collapsed };
     private readonly Rectangle _fill = new() { RadiusX = 1.5, RadiusY = 1.5, HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
 
+    private readonly TextBlock? _glyph;
+    private bool _clear;
+
     public TextBlock Value { get; } = Text(28);
     public TextBlock Detail { get; } = Text(12, 0.65);
     public StackPanel Buttons { get; } = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
@@ -42,7 +45,7 @@ internal sealed class Card : Border
             glyph.Text = icon;
             glyph.Margin = new Thickness(0, 0, 5, 0);
             glyph.Foreground = Accent;
-            header.Children.Add(glyph);
+            header.Children.Add(_glyph = glyph);
         }
         _caption.FontWeight = FontWeights.SemiBold;
         _caption.MaxWidth = width - 40;
@@ -82,17 +85,42 @@ internal sealed class Card : Border
     {
         Value.Text = value;
         Detail.Text = detail;
-        Detail.Visibility = detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Detail.Visibility = detail.Length > 0 && !_clear ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>A level from 0 to 1 under the value.</summary>
     public void Level(double share)
     {
-        _bar.Visibility = Visibility.Visible;
+        _bar.Visibility = _clear ? Visibility.Collapsed : Visibility.Visible;
         _fill.Width = _bar.Width * Math.Clamp(share, 0, 1);
     }
 
     public void NoLevel() => _bar.Visibility = Visibility.Collapsed;
+
+    /// <summary>
+    /// For damaged panels: a solid card holding only a large caption and value in full-strength, heavy
+    /// text. Call before the card is first filled.
+    /// </summary>
+    public void MakeClear(Color back, Color ink)
+    {
+        _clear = true;
+        Width *= 1.12;
+        Background = Frozen(Color.FromRgb(Mix(back.R, ink.R), Mix(back.G, ink.G), Mix(back.B, ink.B)));
+        BorderBrush = Tint(ink, 90);
+        _caption.FontSize = 15;
+        _caption.FontWeight = FontWeights.Bold;
+        _caption.Opacity = 1;
+        _caption.MaxWidth = Width - 40;
+        if (_glyph is not null) _glyph.FontSize = 14;
+        Value.FontSize = 33;
+        Value.FontWeight = FontWeights.Bold;
+        Value.Height = 44;
+        Detail.Visibility = Visibility.Collapsed;
+        _bar.Visibility = Visibility.Collapsed;
+        if (Child is StackPanel { VerticalAlignment: VerticalAlignment.Top } column) column.Margin = new Thickness(0, 6, 0, 0);
+
+        static byte Mix(byte a, byte b) => (byte)(a + (b - a) * 0.08);
+    }
 
     public static SolidColorBrush Frozen(Color color)
     {
@@ -131,6 +159,9 @@ internal sealed class Card : Border
             Cursor = Cursors.Hand,
             ToolTip = tip,
             Background = Frozen(Color.FromArgb(48, 128, 128, 128)),
+            // The rim keeps the button visible on grey backgrounds.
+            BorderBrush = Frozen(Color.FromArgb(150, 170, 170, 170)),
+            BorderThickness = new Thickness(1),
         };
         button.MouseEnter += (_, _) => { button.Background = Accent; TextElement.SetForeground(button, Brushes.Black); };
         button.MouseLeave += (_, _) =>

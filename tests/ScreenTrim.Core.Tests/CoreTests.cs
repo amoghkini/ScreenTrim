@@ -214,3 +214,30 @@ public class StripSettingsTests
         Assert.All(City.Known, c => Assert.True(TimeZoneInfo.TryFindSystemTimeZoneById(c.Zone, out _), c.Zone));
     }
 }
+
+public class BadZoneTests
+{
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void No_card_is_placed_on_a_damaged_stretch(bool centred)
+    {
+        double[] items = [120, 120, 120, 120, 120, 120];
+        (double, double)[] bad = [(180, 260), (480, 540), (900, 1000)];
+        var plan = StripArrange.Arrange(1200, 200, items, near: 2, gap: 10, centred, bad);
+
+        Assert.Equal(Enumerable.Range(0, items.Length), plan.Pages.SelectMany(p => p).Select(s => s.Item).Order());
+        foreach (var page in plan.Pages)
+        {
+            var spans = page.Select(s => (From: s.At, To: s.At + items[s.Item]))
+                .Append((From: plan.HeroAt, To: plan.HeroAt + 200)).OrderBy(s => s.From).ToList();
+            Assert.All(spans, s => Assert.All(bad, z => Assert.True(s.To <= z.Item1 || s.From >= z.Item2)));
+            for (var i = 1; i < spans.Count; i++) Assert.True(spans[i].From >= spans[i - 1].To);
+        }
+    }
+
+    [Fact]
+    public void Marks_that_touch_become_one() =>
+        Assert.Equal([new Zone(0.1, 0.4), new Zone(0.7, 0.8)],
+            Zone.Add([new Zone(0.7, 0.8), new Zone(0.1, 0.2)], new Zone(0.15, 0.4)));
+}

@@ -19,6 +19,8 @@ internal sealed class CardsPanel(bool vertical) : Panel
     public FrameworkElement? Hero { get; set; }
     /// <summary>How many of the other cards, from the first, belong beside the clock.</summary>
     public int Near { get; set; }
+    /// <summary>Damaged stretches that get no card.</summary>
+    public IReadOnlyList<Zone> Blocked { get; set; } = [];
 
     public void NextPage()
     {
@@ -43,16 +45,22 @@ internal sealed class CardsPanel(bool vertical) : Panel
         var full = Math.Min(2.4, vertical ? size.Width / (widest + Gap * 2) : size.Height / (Card.DesignHeight + Gap));
 
         double Length(FrameworkElement card) => vertical ? card.DesiredSize.Height : card.DesiredSize.Width;
-        StripPlan Plan(double scale) => StripArrange.Arrange((vertical ? size.Height : size.Width) / scale,
-            Hero is null ? 0 : Length(Hero), items.Select(Length).ToList(), Near, Gap, centred: !vertical);
+        StripPlan Plan(double scale)
+        {
+            var length = (vertical ? size.Height : size.Width) / scale;
+            return StripArrange.Arrange(length, Hero is null ? 0 : Length(Hero), items.Select(Length).ToList(),
+                Near, Gap, centred: !vertical, Blocked.Select(z => (z.From * length, z.To * length)).ToList());
+        }
+        // Fewer cards left off matters more than fewer pages.
+        (int, int) Cost(StripPlan p) => (items.Count - p.Pages.Sum(page => page.Count), p.Pages.Count);
 
         var scale = full;
         var plan = Plan(scale);
-        for (var step = 1; plan.Pages.Count > 1 && step <= 6; step++)
+        for (var step = 1; Cost(plan).CompareTo((0, 1)) > 0 && step <= 6; step++)
         {
             var smaller = full * (1 - step * 0.05);
             var tried = Plan(smaller);
-            if (tried.Pages.Count < plan.Pages.Count) (scale, plan) = (smaller, tried);
+            if (Cost(tried).CompareTo(Cost(plan)) < 0) (scale, plan) = (smaller, tried);
         }
         _pages = plan.Pages.Count;
         _page %= _pages;

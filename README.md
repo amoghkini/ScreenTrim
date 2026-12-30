@@ -30,6 +30,8 @@ second or third screen.
   What does not fit takes turns.
 - **Weather sky.** Sun, stars, clouds, rain, snow, fog, lightning and wind are animated behind the strip.
 - **Quick timer.** Start one from the strip, the tray icon or the settings window.
+- **For damaged panels.** A clear-text look, a line test that tries backgrounds on the real strip, and bad
+  spots you mark so that no card lands on them.
 - **Display map.** Monitors are drawn as Windows arranges them, with their wallpapers.
 - **Light and dark.** The window follows the Windows app theme.
 - **On and off, copy.** Turn a monitor's strip off without losing its values, or copy another monitor's settings.

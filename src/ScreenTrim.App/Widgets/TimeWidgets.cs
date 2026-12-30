@@ -29,10 +29,25 @@ internal static class TimeWidgets
         card.Value.Margin = new Thickness(0, -6, 0, -6);
         card.Detail.FontSize = 15;
         card.Detail.Opacity = 0.75;
+        var clear = context.Settings.ClearText;
+        if (clear)
+        {
+            // The date stays on the clock even here.
+            card.Background = Brushes.Transparent;
+            card.BorderBrush = Brushes.Transparent;
+            card.Value.FontSize = 58;
+            card.Value.FontWeight = FontWeights.Bold;
+            card.Value.Height = double.NaN;
+            card.Value.Margin = new Thickness(0, -8, 0, -8);
+            card.Detail.FontSize = 19;
+            card.Detail.FontWeight = FontWeights.Bold;
+            card.Detail.Opacity = 1;
+        }
         context.EverySecond(() =>
         {
             var now = DateTime.Now;
             card.Show(now.ToString(twelve ? "h:mm" : "HH:mm"), now.ToString("dddd, d MMMM"));
+            if (clear) card.Detail.Visibility = Visibility.Visible;
             card.Value.Inlines.Add(new Run(twelve ? $":{now:ss} {now.ToString("tt", CultureInfo.InvariantCulture)}" : $":{now:ss}")
             {
                 FontSize = 24,
@@ -49,7 +64,7 @@ internal static class TimeWidgets
         foreach (var city in City.Parse(context.Settings.TimeZones))
         {
             if (!TimeZoneInfo.TryFindSystemTimeZoneById(city.Zone, out var zone)) continue;
-            var card = new Card(ink, 140, caption: city.Name);
+            var card = context.NewCard(ink, 140, caption: city.Name);
             context.EverySecond(() =>
             {
                 var now = DateTime.UtcNow;
@@ -70,7 +85,7 @@ internal static class TimeWidgets
     public static FrameworkElement Countdown(WidgetContext context, Color ink)
     {
         var name = context.Settings.CountdownName;
-        var card = new Card(ink, 168, "\uE7C1", name.Length > 0 ? name : "Countdown");
+        var card = context.NewCard(ink, 168, "\uE7C1", name.Length > 0 ? name : "Countdown");
         var valid = DateTime.TryParseExact(context.Settings.CountdownTo, ["yyyy-MM-dd HH:mm", "yyyy-MM-dd"],
             CultureInfo.InvariantCulture, DateTimeStyles.None, out var target);
         context.EverySecond(() =>
@@ -89,7 +104,7 @@ internal static class TimeWidgets
         if (!Stopwatches.TryGetValue(context.MonitorId, out var watch))
             Stopwatches[context.MonitorId] = watch = new Stopwatch();
 
-        var card = new Card(ink, 150, "\uE916", "Stopwatch");
+        var card = context.NewCard(ink, 150, "\uE916", "Stopwatch");
         string? shownState = null;
         void Show()
         {
@@ -110,7 +125,7 @@ internal static class TimeWidgets
         if (!Pomodoros.TryGetValue(context.MonitorId, out var timer))
             Pomodoros[context.MonitorId] = timer = new Pomodoro();
 
-        var card = new Card(ink, 150, "\uEA8F", "Focus");
+        var card = context.NewCard(ink, 150, "\uEA8F", "Focus");
         string? shownState = null;
         void Show()
         {
@@ -139,7 +154,7 @@ internal static class TimeWidgets
     /// <summary>The shared quick timer: preset buttons while idle, the time left while it runs.</summary>
     public static FrameworkElement Timer(WidgetContext context, Color ink)
     {
-        var card = new Card(ink, 176, "\uE823", "Timer");
+        var card = context.NewCard(ink, 176, "\uE823", "Timer");
         TimerState? shown = null;
         void Show()
         {

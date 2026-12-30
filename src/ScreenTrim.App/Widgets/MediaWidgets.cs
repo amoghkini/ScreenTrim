@@ -9,9 +9,10 @@ internal static class MediaWidgets
 {
     public static FrameworkElement NowPlaying(WidgetContext context, Color ink)
     {
-        var card = new Card(ink, 236, "\uE8D6", "Now playing");
+        var card = context.NewCard(ink, 236, "\uE8D6", "Now playing");
         card.Value.FontSize = 17;
         card.Value.Height = 24;
+        if (context.Settings.ClearText) (card.Value.FontSize, card.Value.Height) = (21, 30);
         GlobalSystemMediaTransportControlsSession? session = null;
         bool? shownPlaying = null;
 
@@ -64,7 +65,7 @@ internal static class MediaWidgets
 
     public static FrameworkElement Volume(WidgetContext context, Color ink)
     {
-        var card = new Card(ink, 136, "\uE767", "Volume");
+        var card = context.NewCard(ink, 136, "\uE767", "Volume");
         void Show()
         {
             try
