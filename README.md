@@ -24,7 +24,17 @@ second or third screen.
 - **Windows stay out.** Maximized and snapped windows stop at the strip.
 - **Taskbar moves with it.** A taskbar on that edge is placed just before the strip.
 - **Mouse stays out.** The pointer stops at the strip, and can still cross to neighbouring screens.
-- **Strip content.** Plain black, or a clock.
+- **Widgets.** Switch them on and the strip arranges them to fit its size: clock and date in the middle,
+  city clocks beside it, then timer, countdown, stopwatch, Pomodoro, battery, CPU, GPU, memory, disk
+  space, network speed, now playing, volume and weather ([Open-Meteo](https://open-meteo.com), no API key).
+  What does not fit takes turns.
+- **Weather sky.** Sun, stars, clouds, rain, snow, fog, lightning and wind are animated behind the strip.
+- **Quick timer.** Start one from the strip, the tray icon or the settings window.
+- **For damaged panels.** A clear-text look, a line test that tries backgrounds on the real strip, and bad
+  spots you mark so that no card lands on them.
+- **Display map.** Monitors are drawn as Windows arranges them, with their wallpapers.
+- **Light and dark.** The window follows the Windows app theme.
+- **On and off, copy.** Turn a monitor's strip off without losing its values, or copy another monitor's settings.
 - **Tray app.** Open settings, pause the strips or exit from the system tray.
 - **Remembers your setup.** Settings are kept per monitor and applied again when screens change.
 
@@ -35,8 +45,8 @@ Download `ScreenTrim-win-Setup.exe` from the
 for your user only, needs no administrator rights and includes .NET. The installer is not
 code-signed, so Windows may warn about an unknown publisher.
 
-The app checks for a new version when it starts, and on **Check for updates**. Once it is
-downloaded, click **Restart to update**. Tick **Start with Windows** to run it at sign-in.
+The app checks for a new version when it starts, and on **Settings > Check for updates**. Once it is
+downloaded, click **Restart to update**. Turn on **Settings > Start with Windows** to run it at sign-in.
 
 ## Releasing
 
@@ -69,14 +79,17 @@ The published copy needs the .NET 8 Desktop Runtime on the machine that runs it.
 
 ## Using it
 
-1. Select the damaged monitor in the list.
+1. Click the damaged display on the map.
 2. Move the slider for the damaged edge, for example **Bottom** to 20.
-3. Choose what the strip shows, and whether to move the taskbar and keep the mouse out.
+3. Switch on what the strip should show, choose a colour, and decide whether to move the taskbar and
+   keep the mouse out.
 4. Click **Apply**.
 
-**Clear this monitor** removes its strips. Closing the window leaves ScreenTrim running in the
-tray. Double-click the tray icon to reopen it, or right-click for **Settings**, **Pause strips**
-and **Exit**.
+Right-click a display, or use its **⋯** button, to copy settings from another one, turn its strip on
+or off, or **Clear this display**. Unapplied changes are kept while you move between displays.
+Closing the window leaves ScreenTrim running in the tray. Double-click the tray icon to reopen it, or
+right-click for **Open ScreenTrim**, **Pause strips** and **Exit**. You can also pause with **Strips
+active** in the window, and quit from **Settings**.
 
 Two opposite edges can take at most 60% together, so a screen always stays usable.
 
@@ -135,6 +148,6 @@ The tests cover the core only. The Windows behaviour has to be checked by hand o
 
 ## Ideas for later
 
-- More strip content, such as live scores
+- More widgets, such as calendar, news and live scores
 - Display settings in the app: resolution, orientation, arrangement and brightness
 - Full-screen support through a virtual monitor mirrored onto the good area
